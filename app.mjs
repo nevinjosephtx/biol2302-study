@@ -316,8 +316,11 @@ function timeLabel(seconds) {
   return seconds ? ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') : '';
 }
 
-const assetUrl = q => {
-  const asset = data.assets[q.image?.assetId];
+// Before answering, figures use the version with answer-revealing labels blurred.
+const assetUrl = (q, original = false) => {
+  const id = !original && q.image?.redactedAssetId && data.assets[q.image.redactedAssetId]
+    ? q.image.redactedAssetId : q.image?.assetId;
+  const asset = data.assets[id];
   return asset ? 'data:' + asset.mimeType + ';base64,' + asset.data : null;
 };
 
@@ -341,9 +344,9 @@ function imageModeMarkup() {
 }
 
 function figureMarkup(q) {
-  const url = assetUrl(q);
-  if (!url) return '';
   const answered = Boolean(view.response);
+  const url = assetUrl(q, answered);
+  if (!url) return '';
   if (imageMode === 'off') {
     return `<figure class="visual hidden-figure"><div class="figure-placeholder">
       <p>Pictures are off.</p>${giveawayIcon(q)}</div></figure>`;
