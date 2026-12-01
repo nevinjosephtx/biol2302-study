@@ -26,9 +26,15 @@ Run `npm test` (43 tests on `main`). Rebuild the launcher with `python build-lau
   `readProgress()` accepting older saved data.
 - No big UI redesigns; only the controls a fix needs.
 - **Workflow: just execute.** No PR ceremony needed — commit and push to `main` when a step is done and tested.
-- **Do all checking with Haiku agents** (Agent tool, `model: "haiku"`): they verify picks/figures/features and report;
-  you fix. Tell agents to create their own browser tab (`tabs_create`) and never touch other tabs, and never to run
-  broad `taskkill`.
+- **How the work is done (owner's instruction):** the main chat runs as an **orchestrator on Opus at medium effort**.
+  It does not do the changes itself — it splits every step below into small, independent tasks and hands them to
+  **swarms of Haiku agents** (Agent tool, `model: "haiku"`), running several in parallel. Haiku agents make the code and
+  content changes AND do all the checking/testing; the orchestrator plans, assigns, reviews their diffs, resolves
+  conflicts, runs `npm test`, and pushes.
+  - Give each Haiku agent: the exact files it may touch (no two agents on the same file at once), the goal, the tests to
+    add, and "report the diff summary + test results; don't commit or push" — the orchestrator commits.
+  - Use separate Haiku agents to verify the work of the agents that made the change (never self-check).
+  - Browser agents create their own tab (`tabs_create`), never touch other tabs, and never run broad `taskkill`.
 - Give the owner a plan before executing new feature work; this file IS the approved plan for the items below.
 
 ## Current state (end of last session)
@@ -96,14 +102,14 @@ From the content tester (`gradeWritten` / `normalize` in `study.mjs`):
 - Wrong ordered sequences and wrong pairs should grade incorrect, not "review", when they clearly contradict the key.
 - Add every tester example as a test; keep 0 false positives (all 1,089 distractors must stay not-correct).
 
-### 5. Match cleanup (6/10)
-- Don't put near-identical answers in one round (e.g. "External sphincter" vs "External anal sphincter";
-  "To withstand abrasion" vs "For protection against abrasion from food") — reject pairs whose answers share most words.
-- Drop prompts that depend on an unseen visual: extend the filter to "chart", "table", "graph", "lecture table" etc.
-  (IM09-Q2, IM02-Q4, RS37-Q2, DG35-Q4).
-- Matched tiles: show a check mark instead of an empty slot; "Worth another look" lists only pairs still missed at the end.
+### 5. Remove the Match feature completely (owner decision) + Practice Test fixes
+- **Remove Match:** delete `match.mjs` and `match.test.mjs`; remove the Match button/mode, `renderMatch`,
+  `newMatchRound`, `pickMatchTile`, `matchResultMarkup`, `view.match*` state and the `match.mjs` import from `app.mjs`;
+  remove Match styles from `styles.css`, the route from `server.mjs`, the entry in `build-launcher.py`; update
+  `HANDOFF.md` (roadmap/project map) and any tests that reference Match. Match never wrote saved progress, so no data
+  migration is needed — but confirm no saved field depends on it. Rebuild the launcher; `launcher.test.mjs` must pass.
 - Practice Test: headline should say "x correct, y to mark" while written answers are pending, and "Weakest concepts"
-  must not count pending answers as wrong. Header counter lagging by one.
+  must not count pending answers as wrong. Fix the header counter lagging by one.
 
 ### 6. Content and small bugs
 - Verify against the lecture slides, then fix: **UR08-Q2** key "Collecting tubule" (likely "Connecting tubule"),
@@ -147,5 +153,5 @@ Method that works (no API key; TubeAlfred has ~49 credits and its transcript end
    (tests require a video for all 363), rebuild the launcher, merge to `main`, push.
 
 ### 8. Re-test
-Re-run the five Haiku testers (bins/users, Learn, Test+Match, guide/slides/pictures, content/grading) on the live site
+Re-run the five Haiku testers (bins/users, Learn, Practice Test, guide/slides/pictures, content/grading) on the live site
 after the fixes; fix anything new; then give the owner a short before/after summary.
