@@ -20,6 +20,7 @@ const userStoreKey = id => legacyKey + ':user:' + id;
 let storeKey = null;
 let currentUser = null;
 let learnSession = null;
+let learnConcept = null;
 const binLabels = { default:'Default', correct:'Correct', flagged:'Starred + Incorrect' };
 const CARD_BINS = new Set(['correct','flagged']);
 const imageModeKey = 'biol2302-study-image-mode';
@@ -110,6 +111,7 @@ function initQuestion(question) {
 }
 
 function openBrowse(question = null) {
+  learnConcept = null;
   view.mode = 'browse';
   view.checkIn = null;
   view.savedView = false;
@@ -120,6 +122,7 @@ function openBrowse(question = null) {
 }
 
 function openSaved() {
+  learnConcept = null;
   view.mode = 'browse';
   view.savedView = true;
   view.question = null;
@@ -130,9 +133,10 @@ function openLearn({ exclude = null, ahead = false } = {}) {
   view.mode = 'learn';
   view.savedView = false;
   const finished = learnSession && learnSessionStatus(learnSession) !== 'active';
-  view.checkIn = finished ? null : nextCheckIn(data, progress);
+  view.checkIn = finished || learnConcept ? null : nextCheckIn(data, progress);
   const question = finished || view.checkIn ? null : nextLearn(data, progress, {
-    exclude, ahead, unitId: view.learnUnit || null,
+    exclude, ahead: ahead || Boolean(learnConcept), unitId: view.learnUnit || null,
+    conceptId: learnConcept?.id,
     shouldDefer: learnSession ? id => shouldDeferLearnQuestion(learnSession, id) : null,
   });
   initQuestion(question);
@@ -232,6 +236,7 @@ function renderSummary() {
     `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
   el.innerHTML = `<div class="summary">
     <p><strong>${mastered} / ${data.questions.length} mastered</strong>${activeInfo}</p>
+    ${learnConcept ? `<p>Practicing ${esc(learnConcept.title)} · <button type="button" id="leave-concept" class="button subtle">Return to regular Learn</button></p>` : ''}
     ${learnSession ? `<p role="status">Session: ${learnSession.correctIds.size}/${learnSession.goal} cards correct · ${learnSession.attempts}/${learnSession.goal * 3} attempts</p>` : ''}
     <div class="learn-controls">
       <label class="visually-hidden" for="learn-goal">Learn session goal</label>
@@ -242,11 +247,17 @@ function renderSummary() {
       <select id="learn-format">${opts([['mixed','Mixed formats'],['mc','Multiple choice'],['fr','Free response']],view.learnFormat)}</select>
     </div></div>`;
   $('#learn-unit').addEventListener('change', event => {
+    learnConcept = null;
     view.learnUnit = event.target.value;
     view.filter = view.learnUnit;
     $('#unit-filter').value = view.filter;
     openLearn();
     $('#learn-unit')?.focus();
+  });
+  $('#leave-concept')?.addEventListener('click', () => {
+    learnConcept = null;
+    openLearn();
+    $('#question-heading')?.focus();
   });
   $('#learn-goal').addEventListener('change', event => {
     learnSession = event.target.value ? startLearnSession(Number(event.target.value)) : null;
@@ -269,6 +280,7 @@ function renderCheckIn(u) {
       <h2 tabindex="-1" id="question-heading">What do you need the most help with?</h2>
       <p class="checkin-help">Pick any concepts you want to see sooner. Topics with more missed answers appear first.</p>
       <form id="check-in-form">
+        <p id="concept-selection-status" role="status"></p>
         <fieldset class="topic-list">
           <legend class="visually-hidden">Concepts to prioritize</legend>
           ${topics.map(c => `<label class="topic">
@@ -278,6 +290,7 @@ function renderCheckIn(u) {
         </fieldset>
         <div class="row actions">
           <button type="submit" class="button primary">Prioritize and continue</button>
+          <button type="submit" id="practice-concept" class="button subtle">Practice one selected concept</button>
           <button type="button" class="button subtle" id="skip-check-in">Continue without selecting</button>
         </div>
       </form>
@@ -291,7 +304,19 @@ function renderCheckIn(u) {
   };
   $('#check-in-form').addEventListener('submit',event => {
     event.preventDefault();
-    finish(new FormData(event.currentTarget).getAll('topic'));
+    const selected = new FormData(event.currentTarget).getAll('topic');
+    if (event.submitter?.id === 'practice-concept') {
+      const concept = selected.length === 1 && topics.find(topic => topic.id === selected[0]);
+      if (!concept) {
+        $('#concept-selection-status').textContent = 'Select exactly one concept to practice.';
+        return;
+      }
+      learnConcept = concept;
+      openLearn();
+      $('#question-heading')?.focus();
+      return;
+    }
+    finish(selected);
   });
   $('#skip-check-in').addEventListener('click',() => finish([]));
 }
@@ -309,6 +334,13 @@ function renderEmpty() {
       openLearn();
       $('#question-heading')?.focus();
     });
+    return;
+  }
+  if (studying && learnConcept) {
+    $('#surface').innerHTML = `<article class="sheet notice">
+      <h2 id="question-heading" tabindex="-1">No more cards for ${esc(learnConcept.title)}</h2>
+      <p>Use “Return to regular Learn” to continue studying other concepts.</p>
+    </article>`;
     return;
   }
   const scope = view.learnUnit ? data.questions.filter(q => q.unitId === view.learnUnit) : data.questions;
@@ -744,6 +776,7 @@ function userStats(user) {
 }
 
 function useUser(user) {
+  learnConcept = null;
   learnSession = null;
   currentUser = user;
   storeKey = userStoreKey(user.id);

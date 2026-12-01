@@ -189,13 +189,14 @@ export function saveCheckIn(progress, unitId, conceptIds, now = Date.now()) {
   for (const conceptId of conceptIds) progress.focus[conceptId] = now;
 }
 
-export function nextLearn(data, progress, { unitId = null, exclude = null, ahead = false, now = Date.now(), shouldDefer = null } = {}) {
+export function nextLearn(data, progress, { unitId = null, conceptId = null, exclude = null, ahead = false, now = Date.now(), shouldDefer = null } = {}) {
   const active = unitId ?? availableUnit(data, progress);
   const previous = exclude && data.questions.find(q => q.id === exclude);
   const previousChapter = previous && (previous.chapterId ?? previous.unitId);
   const mixChapters = !unitId && !active && Boolean(previousChapter);
   const candidates = [];
   for (const q of data.questions) {
+    if (conceptId && q.conceptId !== conceptId) continue;
     if (q.id === exclude || (unitId && q.unitId !== unitId && q.chapterId !== unitId)) continue;
     const record = progress.records[q.id];
     const seenInLearn = Boolean(progress.learned[q.id]);
