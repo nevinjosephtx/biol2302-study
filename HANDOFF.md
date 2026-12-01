@@ -33,6 +33,8 @@ STATUS/POKE lines about usage limits.
 8. Merge (squash) only after `npm test` passes and the reviewer posted `APPROVED` for the current head SHA.
 9. Both assistants share one GitHub identity, so GitHub's native approval count is not proof of review — the status
    comment is the source of truth.
+11. **Tie-breaker (owner's decision):** if Claude and Codex disagree on a feature or approach after discussing it in the PR,
+    **Claude makes the final call**. Record the disagreement and the decision in the PR comments.
 10. Before starting a turn, check incoming PRs (`gh pr list`, `gh pr view <n> --comments`) and answer review comments first.
 
 ### PR status block (copy into each PR's log entry)
