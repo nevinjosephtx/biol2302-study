@@ -28,5 +28,16 @@ export function parseBackupProgress(text) {
       throw new Error('Backup is missing a required study progress section.');
     }
   }
+  for (const record of Object.values(progress.records)) {
+    if (!isObject(record) || !['correct', 'incorrect'].includes(record.status)) {
+      throw new Error('Backup contains an invalid answer record.');
+    }
+  }
+  if (Object.hasOwn(progress, 'saved') && (!Array.isArray(progress.saved) || progress.saved.some(item =>
+    !isObject(item) || typeof item.id !== 'string' || typeof item.deck !== 'string'
+    || !Array.isArray(item.pages) || item.pages.some(page => !Number.isSafeInteger(page) || page < 1)
+  ))) {
+    throw new Error('Backup contains an invalid saved slide.');
+  }
   return progress;
 }

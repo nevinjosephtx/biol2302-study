@@ -16,3 +16,9 @@ test('restore rejects malformed progress instead of silently resetting it', () =
     assert.throws(() => parseBackupProgress(backup({ ...progress, ...override })));
   }
 });
+
+test('restore rejects malformed answer records and saved slides', () => {
+  const progress = newProgress();
+  assert.throws(() => parseBackupProgress(backup({ ...progress, records: { q: null } })), /answer record/);
+  assert.throws(() => parseBackupProgress(backup({ ...progress, saved: [{ id: 'q', deck: 'IM', pages: [0] }] })), /saved slide/);
+});
