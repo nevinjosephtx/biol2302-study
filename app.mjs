@@ -450,20 +450,41 @@ function imageModeMarkup() {
 
 function figureMarkup(q) {
   const answered = Boolean(view.response);
+  // A new answer may fade once; later re-renders of the same answer keep the settled picture.
+  if (!answered) view.figureFaded = null;
   const url = assetUrl(q, answered);
   if (!url) return '';
   if (imageMode === 'off') {
     return `<figure class="visual hidden-figure"><div class="figure-placeholder">
       <p>Pictures are off.</p>${giveawayIcon(q)}</div></figure>`;
   }
-  const show = imageMode === 'on' || view.revealed || answered;
+  const visibleBeforeAnswer = imageMode === 'on' || view.revealed;
+  const show = visibleBeforeAnswer || answered;
   if (!show) {
     return `<figure class="visual hidden-figure"><div class="figure-placeholder">
       <button type="button" class="button" id="reveal-image">Reveal image</button>
       ${giveawayIcon(q)}
       <p class="muted">Shown automatically after you answer.</p></div></figure>`;
   }
-  return `<figure class="visual reveal-in">
+  // Shown blurred before answering: keep the blurred picture underneath and fade the original in over it.
+  const blurredUrl = answered && visibleBeforeAnswer && q.image.redactedAssetId && data.assets[q.image.redactedAssetId]
+    ? assetUrl(q, false) : null;
+  if (blurredUrl) {
+    const fresh = view.figureFaded !== q.id;
+    view.figureFaded = q.id;
+    return `<figure class="visual figure-fade">
+    <div class="figure-frame"><button type="button" id="figure-preview" aria-label="Enlarge lecture figure">
+      <img class="fade-base" src="${blurredUrl}" alt="" aria-hidden="true" decoding="async">
+      <img class="fade-top${fresh ? ' fading' : ''}" src="${url}" alt="${esc(q.image.alt)}" decoding="async">
+    </button></div>
+    <figcaption>${giveawayIcon(q)} ${esc(displayText(q.image.caption))}</figcaption>
+    <dialog id="figure-dialog" class="preview-dialog" aria-label="Enlarged course figure">
+      <form method="dialog" class="row"><button type="submit" class="button">Close figure</button></form>
+      <img alt="${esc(q.image.alt)}">
+    </dialog>
+  </figure>`;
+  }
+  return `<figure class="visual">
     <div class="figure-frame"><button type="button" id="figure-preview" aria-label="Enlarge lecture figure">
       <img src="${url}" alt="${esc(q.image.alt)}" decoding="async">
     </button></div>
@@ -479,7 +500,8 @@ function figureMarkup(q) {
 function bindFigure(rerender) {
   $('#figure-preview')?.addEventListener('click',() => {
     const dialog = $('#figure-dialog');
-    dialog.querySelector('img').src = $('#figure-preview img').src;
+    // The enlarged picture is the original (top layer) once a crossfade is in play, never the blurred base.
+    dialog.querySelector('img').src = $('#figure-preview img:not(.fade-base)').src;
     dialog.showModal();
   });
   $('#reveal-image')?.addEventListener('click',() => { view.revealed = true; rerender(); $('#figure-preview')?.focus(); });

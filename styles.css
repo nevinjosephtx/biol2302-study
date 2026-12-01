@@ -273,8 +273,11 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 .image-mode button.active { background: #fff; box-shadow: 0 1px 3px #0002; color: var(--teal); font-weight: 700; }
 .hidden-figure .figure-placeholder { min-height: 180px; display: grid; place-items: center; align-content: center; gap: 8px;
   border: 2px dashed var(--border); border-radius: 12px; background: #f7fafb; text-align: center; padding: 16px; }
-.reveal-in img { animation: reveal .35s ease-out; }
-@keyframes reveal { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
+/* Answered figure: the blurred picture stays put and the original fades in over it (the picture itself is never blurred). */
+.figure-fade .figure-frame { position: relative; }
+.figure-fade .fade-top { position: absolute; inset: 0; width: 100%; height: 100%; max-width: 100%; max-height: none; margin: 0; }
+.figure-fade .fade-top.fading { animation: figure-fade .4s ease-out both; }
+@keyframes figure-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---- reference slide button ---- */
 .ref-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
@@ -371,7 +374,7 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
   .slide-save { height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .notecard, .reveal-in img, .star-toggle.on span, .slide-player { animation: none; }
+  .notecard, .figure-fade .fade-top.fading, .star-toggle.on span, .slide-player { animation: none; }
   .chapter-bar span { transition: none; }
 }
 .chapter-panel summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
