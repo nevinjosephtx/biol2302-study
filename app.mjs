@@ -1,5 +1,5 @@
 import {
-  BINS, availableUnit, binOf, binFor, chapterStats, compareFlagged, gradeWritten, isSaved, isStarred,
+  BINS, availableUnit, binOf, binFor, chapterStats, compareFlagged, levelCounts, masteryLevel, gradeWritten, isSaved, isStarred,
   missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, saveCheckIn,
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
@@ -156,10 +156,12 @@ function renderRail() {
 
   $('#chapter-progress').innerHTML = data.chapters.map(c => {
     const s = chapterStats(data, progress, c.id);
+    const levels = levelCounts(progress, data.questions.filter(q => q.chapterId === c.id));
     const pct = s.total ? Math.round(100 * s.answered / s.total) : 0;
     return `<button type="button" class="chapter-row ${view.filter === c.id ? 'active' : ''}" data-chapter="${c.id}"
         title="Show only Ch ${c.number} · ${esc(c.name)}">
       <span class="chapter-name">Ch ${c.number} · ${esc(c.name)}</span>
+      <span class="chapter-meta">${levels.new} new · ${levels.learning} learning · ${levels.familiar} familiar · ${levels.mastered} mastered</span>
       <span class="chapter-score">${s.answered ? s.score + '%' : '—'}</span>
       <span class="chapter-bar" aria-hidden="true"><span data-pct="${pct}"></span></span>
       <span class="chapter-meta">${s.answered}/${s.total} answered · ${s.correct} correct · ${s.mastered} mastered</span>
@@ -538,6 +540,7 @@ function renderQuestion(q) {
           title="${starred ? 'Unstar (moves out of Starred + Incorrect unless it was answered wrong)' : 'Star this question (adds it to Starred + Incorrect)'}">
           <span aria-hidden="true">${starred ? '★' : '☆'}</span> ${starred ? 'Starred' : 'Star'}</button>
       </div>
+      <p class="chapter-meta">Mastery: ${masteryLevel(progress.records[q.id])}</p>
       ${q.image.assetId ? imageModeMarkup() : ''}
       <div class="question-grid ${q.image.assetId ? '' : 'no-image'}">
         ${figureMarkup(q)}
