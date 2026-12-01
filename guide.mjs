@@ -1,7 +1,7 @@
 // Chapter study guide (NotebookLM-style): pure functions that turn the question bank and the
 // student's saved progress into a per-chapter guide. Read-only: nothing here changes progress.
 
-import { chapterStats, isStarred } from './study.mjs';
+import { chapterStats, isStarred, missesOf } from './study.mjs';
 
 export const STATUS_LABELS = { weak:'Needs work', learning:'Learning', mastered:'Mastered', new:'Not started' };
 const WEAK_SPOT_LIMIT = 5;
@@ -50,6 +50,14 @@ export function pairChapter(data, pair) {
     if (score > bestScore) { best = c.id; bestScore = score; }
   }
   return best;
+}
+
+// The concept's question that most needs practice: wrong last time first, then most missed,
+// then the order the questions appear in the bank.
+export function practiceQuestionId(progress, concept) {
+  const wrongFirst = id => progress.records[id]?.status === 'incorrect' ? 0 : 1;
+  return [...concept.questionIds]
+    .sort((a, b) => wrongFirst(a) - wrongFirst(b) || missesOf(progress, b) - missesOf(progress, a))[0];
 }
 
 // Everything the guide page shows for one chapter.

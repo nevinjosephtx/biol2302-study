@@ -343,6 +343,12 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 .saved-group { margin-bottom: 18px; }
 .saved-group h3 { font-size: 1rem; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
 .saved-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.guide-head { align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.guide-head select { width: auto; }
+.guide-list { margin: 0; padding-left: 1.3em; display: grid; gap: 8px; }
+.guide-list p { margin: 4px 0; }
+.guide-list summary { cursor: pointer; }
+.guide-actions { gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .saved-item { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 6px; }
 .saved-item.hot { border-color: #e2a3a3; }
 .saved-open { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; text-align: left; border: 0; background: none;

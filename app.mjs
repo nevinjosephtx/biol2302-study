@@ -7,6 +7,7 @@ import { TEST_SIZES, buildTest, countsTowardProgress, gradeItem, testReport } fr
 import { openVideo } from './player.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
+import { STATUS_LABELS, chapterGuide, practiceQuestionId } from './guide.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $all = selector => [...document.querySelectorAll(selector)];
@@ -29,7 +30,7 @@ const IMAGE_MODES = [['off','No images'],['reveal','Reveal on tap'],['on','Image
 const view = {
   mode:'browse', bin:'default', filter:'', search:'', learnUnit:'',
   learnFormat:'mixed', browseFormat:'mc', format:'mc', question:null, response:null,
-  choice:null, writing:'', checkIn:null, savedView:false, revealed:false,
+  choice:null, writing:'', checkIn:null, savedView:false, guideChapter:null, revealed:false,
   // Practice test in progress (kept in memory until finished or a new test is started).
   test:null, testSetup:{ chapters:[], count:20, format:'mixed' },
 };
@@ -118,6 +119,7 @@ function openBrowse(question = null) {
   view.mode = 'browse';
   view.checkIn = null;
   view.savedView = false;
+  view.guideChapter = null;
   if (question) view.bin = binFor(progress, question.id);
   // Correct and Starred + Incorrect open as a grid of notecards; Default opens the first question.
   initQuestion(question ?? (CARD_BINS.has(view.bin) ? null : browseList()[0] ?? null));
@@ -128,6 +130,17 @@ function openSaved() {
   learnConcept = null;
   view.mode = 'browse';
   view.savedView = true;
+  view.guideChapter = null;
+  view.question = null;
+  render();
+}
+
+// The study guide opens on the filtered chapter, else the chapter Learn is on, else Ch 1.
+function openGuide(chapterId = view.filter || availableUnit(data, progress) || data.chapters[0].id) {
+  view.mode = 'browse';
+  view.savedView = false;
+  view.checkIn = null;
+  view.guideChapter = chapters.has(chapterId) ? chapterId : data.chapters[0].id;
   view.question = null;
   render();
 }
@@ -135,6 +148,7 @@ function openSaved() {
 function openLearn({ exclude = null, ahead = false } = {}) {
   view.mode = 'learn';
   view.savedView = false;
+  view.guideChapter = null;
   const finished = learnSession && learnSessionStatus(learnSession) !== 'active';
   view.checkIn = finished || learnConcept ? null : nextCheckIn(data, progress);
   const question = finished || view.checkIn ? null : nextLearn(data, progress, {
@@ -149,7 +163,7 @@ function openLearn({ exclude = null, ahead = false } = {}) {
 function renderRail() {
   const counts = { default:0, correct:0, flagged:0 };
   data.questions.forEach(q => counts[binFor(progress,q.id)]++);
-  const inBins = view.mode === 'browse' && !view.savedView;
+  const inBins = view.mode === 'browse' && !view.savedView && !view.guideChapter;
   $('#bin-buttons').innerHTML = BINS.map(bin => `
     <button type="button" class="bin ${inBins && view.bin === bin ? 'active' : ''}"
       aria-pressed="${inBins && view.bin === bin}" data-bin="${bin}">
@@ -157,6 +171,9 @@ function renderRail() {
     </button>`).join('') + `
     <button type="button" class="bin saved-bin ${view.savedView ? 'active' : ''}" aria-pressed="${view.savedView}" id="open-saved">
       <span>Saved slides</span><span>${progress.saved.length}</span>
+    </button>
+    <button type="button" class="bin ${view.guideChapter ? 'active' : ''}" aria-pressed="${Boolean(view.guideChapter)}" id="open-guide">
+      <span>Chapter study guide</span><span aria-hidden="true">📘</span>
     </button>`;
   $all('[data-bin]').forEach(button => button.addEventListener('click', () => {
     view.bin = button.dataset.bin;
@@ -164,6 +181,7 @@ function renderRail() {
     $(`[data-bin="${view.bin}"]`)?.focus();
   }));
   $('#open-saved').addEventListener('click', () => { openSaved(); $('#open-saved')?.focus(); });
+  $('#open-guide').addEventListener('click', () => { openGuide(); $('#question-heading')?.focus(); });
 
   $('#chapter-progress').innerHTML = data.chapters.map(c => {
     const s = chapterStats(data, progress, c.id);
@@ -180,6 +198,7 @@ function renderRail() {
   }).join('');
   $all('.chapter-bar [data-pct]').forEach(bar => { bar.style.width = bar.dataset.pct + '%'; });
   $all('[data-chapter]').forEach(button => button.addEventListener('click', () => {
+    if (view.guideChapter) { openGuide(button.dataset.chapter); return; }
     view.filter = view.filter === button.dataset.chapter ? '' : button.dataset.chapter;
     $('#unit-filter').value = view.filter;
     if (view.mode === 'learn') { view.learnUnit = view.filter; openLearn(); } else openBrowse();
@@ -234,6 +253,12 @@ function renderSummary() {
   }
   if (view.mode === 'browse') {
     const scope = view.filter ? ` · Ch ${chapters.get(view.filter).number} · ${esc(chapters.get(view.filter).name)}` : '';
+    if (view.guideChapter) {
+      const c = chapters.get(view.guideChapter);
+      el.innerHTML = `<div class="summary"><p><strong>Study guide</strong> · Ch ${c.number} · ${esc(c.name)}</p>
+          <p>Built from your answers so far</p></div>`;
+      return;
+    }
     el.innerHTML = view.savedView
       ? `<div class="summary"><p><strong>Saved slides</strong> · ${progress.saved.length} saved</p>
           <p>Grouped by chapter</p></div>`
@@ -546,6 +571,80 @@ function renderSaved() {
   }));
 }
 
+// NotebookLM-style chapter guide (logic in guide.mjs). Read-only: nothing here changes progress.
+function renderGuide() {
+  const c = chapters.get(view.guideChapter);
+  const g = chapterGuide(data, progress, c.id);
+  const byConcept = new Map(g.concepts.map(x => [x.id, x]));
+  const actions = x => `<div class="row guide-actions">
+      ${x.pages.length ? `<button type="button" class="button subtle" data-guide-slides="${x.id}">Slides ${x.pages.join(', ')}</button>` : ''}
+      ${x.video ? `<button type="button" class="button subtle" data-guide-video="${x.id}">Video</button>` : ''}
+      <button type="button" class="button subtle" data-guide-question="${x.id}">Practice a question</button>
+    </div>`;
+  const weakDetail = x => [x.incorrect && `${x.incorrect} wrong last time`, x.misses && `${x.misses} past miss${x.misses === 1 ? '' : 'es'}`,
+    x.starred && `${x.starred} starred`].filter(Boolean).join(' · ');
+  $('#surface').innerHTML = `
+    <section class="saved-view guide-view">
+      <h2 class="cards-title" id="question-heading" tabindex="-1">Study guide · Ch ${c.number} · ${esc(c.name)}</h2>
+      <div class="row guide-head">
+        <label for="guide-chapter" class="visually-hidden">Study guide chapter</label>
+        <select id="guide-chapter">${data.chapters.map(ch =>
+          `<option value="${ch.id}" ${ch.id === c.id ? 'selected' : ''}>Ch ${ch.number} · ${esc(ch.name)}</option>`).join('')}</select>
+        <p class="muted">${g.concepts.length} concepts: ${Object.entries(g.counts).map(([k, n]) => `${n} ${STATUS_LABELS[k].toLowerCase()}`).join(' · ')}
+          · ${g.stats.answered}/${g.stats.total} questions answered</p>
+      </div>
+
+      <section class="saved-group">
+        <h3>Weak spots <span class="muted">· ${g.weakSpots.length} of ${g.counts.weak} shown, ranked by wrong answers, stars and past misses</span></h3>
+        ${g.weakSpots.length ? `<ol class="guide-list">${g.weakSpots.map(x => `<li class="sheet">
+            <p><strong>${esc(x.title)}</strong> <span class="tag wrong">${STATUS_LABELS[x.status]}</span></p>
+            <p class="muted">${esc(weakDetail(x))}</p>
+            <p>${esc(x.summary)}</p>${actions(x)}</li>`).join('')}</ol>`
+          : `<p class="muted">No weak spots yet: nothing in this chapter is currently wrong or starred.</p>`}
+      </section>
+
+      <section class="saved-group">
+        <h3>Explain it back <span class="muted">· high-priority concepts, in lecture order</span></h3>
+        <ol class="guide-list">${g.explainBack.map(x => `<li>
+          <details><summary>Explain in your own words: <strong>${esc(x.title)}</strong></summary>
+            <p>${esc(x.summary)}</p>${actions(x)}</details></li>`).join('')}</ol>
+      </section>
+
+      ${g.keyNumbers.length ? `<section class="saved-group">
+        <h3>Key numbers</h3>
+        <ul class="guide-list">${g.keyNumbers.map(n => `<li><strong>${esc(n.label)}:</strong> ${esc(n.value)}
+          <span class="muted">· ${esc(byConcept.get(n.conceptId)?.title ?? n.conceptId)}</span></li>`).join('')}</ul>
+      </section>` : ''}
+
+      ${g.confusablePairs.length ? `<section class="saved-group">
+        <h3>Don’t mix these up</h3>
+        <ul class="guide-list">${g.confusablePairs.map(p => `<li><strong>${esc(p.pair)}:</strong> ${esc(p.difference)}</li>`).join('')}</ul>
+      </section>` : ''}
+
+      <section class="saved-group">
+        <h3>All concepts <span class="muted">· in lecture order</span></h3>
+        <ul class="guide-list">${g.concepts.map(x => `<li>
+          <details><summary><span class="tag${x.status === 'weak' ? ' wrong' : ''}">${STATUS_LABELS[x.status]}</span> ${esc(x.title)}
+            <span class="muted">· ${x.answered}/${x.total} answered</span></summary>
+            <p>${esc(x.summary)}</p>${actions(x)}</details></li>`).join('')}</ul>
+      </section>
+    </section>`;
+
+  $('#guide-chapter').addEventListener('change', event => { openGuide(event.target.value); $('#guide-chapter')?.focus(); });
+  $all('[data-guide-slides]').forEach(button => button.addEventListener('click', () => {
+    const x = byConcept.get(button.dataset.guideSlides);
+    const deck = chapters.get(x.deck);
+    openSlides({ deck: x.deck, slideCount: deck.slideCount, chapterName: deck.name,
+      title: `Ch ${c.number} · ${c.name} · ${x.title}`, pages: x.pages, trigger: button });
+  }));
+  $all('[data-guide-video]').forEach(button => button.addEventListener('click', () =>
+    openVideo(byConcept.get(button.dataset.guideVideo).video, button)));
+  $all('[data-guide-question]').forEach(button => button.addEventListener('click', () => {
+    openBrowse(byId.get(practiceQuestionId(progress, byConcept.get(button.dataset.guideQuestion))));
+    $('#question-heading')?.focus();
+  }));
+}
+
 function answerMarkup(q) {
   const disabled = view.response ? 'disabled' : '';
   if (view.format === 'mc') {
@@ -743,6 +842,7 @@ function renderQuestion(q) {
 function openTest() {
   view.mode = 'test';
   view.savedView = false;
+  view.guideChapter = null;
   view.checkIn = null;
   render();
 }
@@ -942,6 +1042,7 @@ function render() {
   renderRail();
   renderSummary();
   if (view.mode === 'test') renderTest();
+  else if (view.guideChapter) renderGuide();
   else if (view.savedView) renderSaved();
   else if (view.checkIn) renderCheckIn(view.checkIn);
   else if (view.question) renderQuestion(view.question);
