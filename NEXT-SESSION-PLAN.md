@@ -40,7 +40,7 @@ Run `npm test` (43 tests on `main`). Rebuild the launcher with `python build-lau
 ## Current state (end of last session)
 - `main` @ `26de6f7`. Features live: bins + stars + "Starred + Incorrect" ranking + notecards, users, slide viewer +
   Saved slides, picture modes + blurred figure labels (137 questions), Learn (goals, requeue, mastery, chapter mix,
-  concept focus), Practice Test, Chapter Study Guide, Match (untimed), any-order list grading, bank QA tests.
+  concept focus), Practice Test, Chapter Study Guide, Match (untimed — to be REMOVED in step 5), any-order list grading, bank QA tests.
 - **Learn mode is broken on the live site** (crash, see step 1).
 - Branch `claude/videos` (pushed): `watchUrl` always adds `&t=Ns`; tests requiring a timestamped English video for every
   question (they fail until step 7 is done); `tools\`.
@@ -55,7 +55,7 @@ Run `npm test` (43 tests on `main`). Rebuild the launcher with `python build-lau
 
 ### 1. Fix the Learn crash (critical, 5 minutes)
 - `app.mjs` line ~293: `${opts([...])}` → `${optionsMarkup([...])}` (the helper is `optionsMarkup`, line ~239).
-- Add a smoke test (Node + a tiny DOM stub, or a Haiku browser agent) that opens every mode: Browse, Learn, Test, Match,
+- Add a smoke test (Node + a tiny DOM stub, or a Haiku browser agent) that opens every mode: Browse, Learn, Test,
   Study Guide, Saved slides — so a missing-name crash can't ship again.
 - Verify on the live site after Pages rebuilds (Learn opens, no console errors).
 
