@@ -261,7 +261,7 @@ function singular(word) {
 export function normalize(text) {
   const trimmed = text.normalize('NFKC').toLowerCase().trim().replace(/\.$/, '').trim();
   return trimmed
-    .replace(/[--]/g, '-')
+    .replace(/[−–]/g, '-')
     .replace(/\b(centimeters|millimeters|milliliters)\b/g, word => ({centimeters:'cm',millimeters:'mm',milliliters:'ml'})[word])
     .replace(/\s*\bpercent\b/g, '%')
     .replace(/\s+%/g, '%')
@@ -291,7 +291,7 @@ const aliases = new Map([
   ['trachea', ['windpipe']],
   ['three', ['3']],
   ['75%', ['75 percent', '75']],
-  ['200 helper t cells/mm3', ['200', '200 cells/mm3', '200 helper t cells per cubic millimeter']],
+  ['200 helper t cells/mm³', ['200', '200 cells/mm3', '200 helper t cells per cubic millimeter']],
   ['3600 ml', ['3,600 mL', '3.6 L', '3600']],
   ['200 mg/dl', ['200', '200 milligrams per deciliter']],
 ]);
@@ -301,7 +301,7 @@ function answerForms(answer) {
   const plain = clean.replace(/\s*\([^)]*\)$/, '').trim();
   const match = clean.match(/\(([^)]+)\)$/);
   const forms = [clean, plain];
-  if (match && /^[A-Z][A-Z\d +/--]{1,10}$/.test(match[1])) forms.push(match[1]);
+  if (match && /^[A-Z][A-Z\d +/−-]{1,10}$/.test(match[1])) forms.push(match[1]);
   for (const key of [clean.toLowerCase(), plain.toLowerCase()]) {
     forms.push(...(aliases.get(key) ?? []));
   }

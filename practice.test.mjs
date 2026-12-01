@@ -76,7 +76,7 @@ test('the headline says "x correct, y to mark" while written answers are pending
   const pending = testReport(bank, items([true, false, null, null]));
   assert.equal(testHeadline(pending), '1 correct, 2 to mark');
   const finished = testReport(bank, items([true, false, true, false]));
-  assert.equal(testHeadline(finished), '2 / 4 correct � 50%');
+  assert.equal(testHeadline(finished), '2 / 4 correct · 50%');
 });
 
 test('pending written answers are not counted as wrong in the weakest concepts', () => {

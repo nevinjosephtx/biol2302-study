@@ -55,7 +55,7 @@ export function mountVideo(screen, video, report) {
   iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
   iframe.src = embedUrl(video, location.origin).toString();
   screen.replaceChildren(iframe);
-  report('Loading YouTube.', false);
+  report('Loading YouTube…', false);
 
   const fail = message => {
     if (!active) return;

@@ -85,7 +85,7 @@ export function answeredCount(items) {
 export function testHeadline(report) {
   return report.pending
     ? `${report.correct} correct, ${report.pending} to mark`
-    : `${report.correct} / ${report.total} correct � ${report.percent}%`;
+    : `${report.correct} / ${report.total} correct · ${report.percent}%`;
 }
 
 // Concepts with at least one wrong or skipped answer, weakest first. Pending answers are not wrong.
