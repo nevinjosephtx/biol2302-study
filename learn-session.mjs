@@ -3,7 +3,7 @@ const MISSES_BEFORE_DEFERRAL = 2;
 
 export function startLearnSession(goal) {
   if (![10, 20, 30].includes(goal)) throw new RangeError('Unsupported Learn goal');
-  return { goal, attempts: 0, correctIds: new Set(), misses: new Map() };
+  return { goal, attempts: 0, correctIds: new Set(), correctCounts: new Map(), misses: new Map() };
 }
 
 export function learnSessionStatus(session) {
@@ -15,8 +15,22 @@ export function learnSessionStatus(session) {
 export function recordLearnSessionAnswer(session, id, correct) {
   if (learnSessionStatus(session) !== 'active') return;
   session.attempts++;
-  if (correct) session.correctIds.add(id);
-  else session.misses.set(id, (session.misses.get(id) ?? 0) + 1);
+  adjustGrade(session, id, correct, 1);
+}
+
+function adjustGrade(session, id, correct, delta) {
+  const counts = correct ? session.correctCounts : session.misses;
+  const count = (counts.get(id) ?? 0) + delta;
+  if (count > 0) counts.set(id, count);
+  else counts.delete(id);
+  if (correct && count > 0) session.correctIds.add(id);
+  if (correct && count <= 0) session.correctIds.delete(id);
+}
+
+export function correctLearnSessionAnswer(session, id, previous, correct) {
+  if (previous === correct) return;
+  adjustGrade(session, id, previous, -1);
+  adjustGrade(session, id, correct, 1);
 }
 
 export function shouldDeferLearnQuestion(session, id) {

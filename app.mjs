@@ -4,7 +4,7 @@ import {
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
 import { openVideo } from './player.mjs';
-import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
+import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -657,7 +657,11 @@ function renderQuestion(q) {
   $('#mark-correct')?.addEventListener('click',() => reveal(true));
   $('#mark-incorrect')?.addEventListener('click',() => reveal(false));
   $('#override')?.addEventListener('click',() => {
+    const previous = view.response.correct;
     view.response.correct = !view.response.correct;
+    if (fromLearn && learnSession) {
+      correctLearnSessionAnswer(learnSession, q.id, previous, view.response.correct);
+    }
     overrideAnswer(progress,q,view.response.correct);
     save();
     render();

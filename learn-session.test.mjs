@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { newProgress, nextLearn } from './study.mjs';
+import { correctLearnSessionAnswer } from './learn-session.mjs';
+
+test('correcting a grade replaces the attempt and keeps credit from other correct answers', () => {
+  const session = startLearnSession(10);
+  recordLearnSessionAnswer(session, 'a', true);
+  recordLearnSessionAnswer(session, 'a', true);
+  correctLearnSessionAnswer(session, 'a', true, false);
+  assert.equal(session.correctIds.size, 1);
+  correctLearnSessionAnswer(session, 'a', false, true);
+  assert.equal(session.correctIds.size, 1);
+  assert.equal(session.attempts, 2);
+  recordLearnSessionAnswer(session, 'b', true);
+  correctLearnSessionAnswer(session, 'b', true, false);
+  assert.equal(session.correctIds.has('b'), false);
+});
 
 test('Learn session counts unique correct cards and stops at the attempt limit', () => {
   const session = startLearnSession(10);
