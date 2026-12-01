@@ -14,6 +14,7 @@ files = (
     "styles.css",
     "app.mjs",
     "study.mjs",
+    "learn-session.mjs",
     "player.mjs",
     "youtube.mjs",
     "video.html",

@@ -54,7 +54,9 @@ export function binFor(progress, id) {
 export function flaggedTier(progress, id) {
   const starred = isStarred(progress, id);
   const wrong = binOf(progress, id) === 'incorrect';
-  return starred && wrong ? 0 : starred ? 1 : 2;
+  if (starred && wrong) return 0;
+  if (starred) return 1;
+  return 2;
 }
 
 export function compareFlagged(progress, a, b) {
@@ -187,7 +189,7 @@ export function saveCheckIn(progress, unitId, conceptIds, now = Date.now()) {
   for (const conceptId of conceptIds) progress.focus[conceptId] = now;
 }
 
-export function nextLearn(data, progress, { unitId = null, exclude = null, ahead = false, now = Date.now() } = {}) {
+export function nextLearn(data, progress, { unitId = null, exclude = null, ahead = false, now = Date.now(), shouldDefer = null } = {}) {
   const active = unitId ?? availableUnit(data, progress);
   const candidates = [];
   for (const q of data.questions) {
@@ -201,13 +203,28 @@ export function nextLearn(data, progress, { unitId = null, exclude = null, ahead
     const firstPass = !seenInLearn && (!active || q.unitId === active || q.chapterId === active);
     const rank = focusReady ? 0 : due && record.status === 'incorrect' ? 1
       : due && seenInLearn ? 2 : firstPass ? 3 : ahead ? 4 : null;
-    if (rank !== null) candidates.push({ q, rank, time: record?.dueAt ?? 0 });
+    if (rank !== null) candidates.push({ q, rank, time: record?.dueAt ?? 0, deferred: shouldDefer?.(q.id) ? 1 : 0 });
   }
-  candidates.sort((a,b) => a.rank - b.rank || a.time - b.time || a.q.number - b.q.number);
+  candidates.sort((a,b) => a.deferred - b.deferred || a.rank - b.rank || a.time - b.time || a.q.number - b.q.number);
   return candidates[0]?.q ?? null;
 }
 
 // Score/progress for one chapter (lecture deck).
+// Derive mastery from the existing answer record so older saves need no migration.
+export function masteryLevel(record) {
+  if (!record) return 'new';
+  if (record.mastered) return 'mastered';
+  return record.streak >= 2 ? 'familiar' : 'learning';
+}
+
+export function levelCounts(progress, questions) {
+  const counts = { new: 0, learning: 0, familiar: 0, mastered: 0 };
+  for (const question of questions) {
+    counts[masteryLevel(progress.records[question.id])]++;
+  }
+  return counts;
+}
+
 export function chapterStats(data, progress, chapterId) {
   const qs = data.questions.filter(q => (q.chapterId ?? q.unitId) === chapterId);
   let answered = 0, correct = 0, mastered = 0, misses = 0;
