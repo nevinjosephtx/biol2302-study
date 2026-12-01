@@ -161,7 +161,7 @@ function openLearn({ exclude = null, ahead = false } = {}) {
   const finished = learnSession && learnSessionStatus(learnSession) !== 'active';
   view.checkIn = finished || learnConcept ? null : nextCheckIn(data, progress);
   const question = finished || view.checkIn ? null : nextLearn(data, progress, {
-    exclude: [...(learnConcept?.passed ?? []), exclude].filter(Boolean), ahead: ahead || Boolean(learnConcept), unitId: view.learnUnit || null,
+    exclude, skip: [...(learnConcept?.passed ?? [])], ahead: ahead || Boolean(learnConcept), unitId: view.learnUnit || null,
     conceptId: learnConcept?.id,
     shouldDefer: learnSession ? id => shouldDeferLearnQuestion(learnSession, id) : null,
   });

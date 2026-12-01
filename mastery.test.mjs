@@ -53,3 +53,15 @@ test('version 1 progress from before SM-2 loads, migrates with defaults, and kee
 
   assert.equal(readProgress(JSON.stringify({ ...old, version: 9 })).turn, 0);
 });
+
+test('a card counts as new once, at its first Learn pass, not again after a browse answer', () => {
+  const p = newProgress();
+  const card = { id: 'X' };
+  const t = 1000 * DAY;
+  recordAnswer(p, card, false, 'mc', false, t);
+  assert.equal(p.pace.newToday, 0);
+  recordAnswer(p, card, true, 'mc', true, t + 60000);
+  assert.equal(p.pace.newToday, 1);
+  recordAnswer(p, card, true, 'fr', true, t + 120000);
+  assert.equal(p.pace.newToday, 1);
+});

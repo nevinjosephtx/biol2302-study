@@ -182,9 +182,11 @@ export function recordAnswer(progress, question, correct, mode, fromLearn, now =
   const pace = paceOn(progress, now);
   const prior = isPace(progress.pace) ? { ...progress.pace } : defaultPace();
   progress.turn++;
-  progress.pace = learnedBefore
-    ? { ...pace, reviewsSinceNew: pace.reviewsSinceNew + 1 }
-    : { day: pace.day, newToday: pace.newToday + 1, reviewsSinceNew: 0 };
+  // A card is new only once: its first Learn pass. Browse or test answers to an unlearned card
+  // leave the pace alone, so that first pass is the one that counts.
+  if (fromLearn && !learnedBefore) progress.pace = { day: pace.day, newToday: pace.newToday + 1, reviewsSinceNew: 0 };
+  else if (learnedBefore) progress.pace = { ...pace, reviewsSinceNew: pace.reviewsSinceNew + 1 };
+  else progress.pace = pace;
   progress.records[question.id] = {
     ...schedule(previous, correct, mode, progress.turn, now),
     last: { previous, turn: progress.turn, at: now, mode, learnedBefore, pace: prior },
@@ -394,11 +396,13 @@ export function saveCheckIn(progress, unitId, conceptIds, now = Date.now()) {
 //      then practice-ahead cards.
 // The new-card boost offers a first-pass card after REVIEWS_PER_NEW reviews, until DAILY_NEW_TARGET
 // new cards have been started today.
-export function nextLearn(data, progress, { unitId = null, conceptId = null, exclude = null, ahead = false, now = Date.now(), shouldDefer = null } = {}) {
+// `skip` removes cards for good (e.g. cards already passed in a concept run). `exclude` is soft: the
+// card just answered goes last, and is still served when nothing else qualifies.
+export function nextLearn(data, progress, { unitId = null, conceptId = null, exclude = null, skip = [], ahead = false, now = Date.now(), shouldDefer = null } = {}) {
   const active = unitId ?? availableUnit(data, progress);
-  const excluded = [exclude].flat().filter(Boolean);
-  const skipIds = new Set(excluded);
-  const previous = data.questions.find(q => q.id === excluded.at(-1));
+  const excluded = new Set([exclude].flat().filter(Boolean));
+  const skipIds = new Set(skip);
+  const previous = data.questions.find(q => q.id === [exclude].flat().filter(Boolean).at(-1));
   const previousChapter = previous && (previous.chapterId ?? previous.unitId);
   const mixChapters = !unitId && !active && Boolean(previousChapter);
   const pace = paceOn(progress, now);
@@ -407,6 +411,7 @@ export function nextLearn(data, progress, { unitId = null, conceptId = null, exc
   for (const q of data.questions) {
     if (conceptId && q.conceptId !== conceptId) continue;
     if (skipIds.has(q.id) || (unitId && q.unitId !== unitId && q.chapterId !== unitId)) continue;
+    const justAnswered = excluded.has(q.id) ? 1 : 0;
     const record = progress.records[q.id];
     const seenInLearn = Boolean(progress.learned[q.id]);
     const focused = (progress.focus[q.conceptId] ?? 0) > (record?.lastAt ?? 0);
@@ -423,11 +428,12 @@ export function nextLearn(data, progress, { unitId = null, conceptId = null, exc
     const repeatsChapter = mixChapters && rank >= 2 && rank <= 3
       && (q.chapterId ?? q.unitId) === previousChapter;
     candidates.push({
-      q, rank, blocked: Number(blocked), time: record?.dueAt ?? 0,
+      q, rank, justAnswered, blocked: Number(blocked), time: record?.dueAt ?? 0,
       deferred: shouldDefer?.(q.id) ? 1 : 0, repeatsChapter,
     });
   }
-  candidates.sort((a,b) => a.blocked - b.blocked || a.deferred - b.deferred || a.rank - b.rank
+  candidates.sort((a,b) => a.justAnswered - b.justAnswered || a.blocked - b.blocked
+    || a.deferred - b.deferred || a.rank - b.rank
     || Number(a.repeatsChapter) - Number(b.repeatsChapter) || a.time - b.time || a.q.number - b.q.number);
   return candidates[0]?.q ?? null;
 }

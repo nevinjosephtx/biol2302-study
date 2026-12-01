@@ -17,7 +17,9 @@ test('targeted Learn does not fall back to another concept', () => {
   const progress = newProgress();
   assert.equal(nextLearn(data, progress).id, 'other');
   assert.equal(nextLearn(data, progress, { conceptId: 'target' }).id, 'target');
-  assert.equal(nextLearn(data, progress, { conceptId: 'target', exclude: 'target', ahead: true }), null);
+  // The just-answered card is served only when nothing else qualifies; a skipped card never is.
+  assert.equal(nextLearn(data, progress, { conceptId: 'target', exclude: 'target', ahead: true }).id, 'target');
+  assert.equal(nextLearn(data, progress, { conceptId: 'target', skip: ['target'], ahead: true }), null);
 });
 
 test('due reviews mix chapters only after the first pass and within the same priority', () => {
@@ -194,4 +196,41 @@ test('seeded 30-day simulation first-passes all 363 questions at 75% accuracy wi
     assert.ok(r.retries > 0, `seed ${seed}: Answer again was exercised`);
     assert.ok(r.attemptsMatch && r.turnMatches, `seed ${seed}: Answer again must not add attempts or turns`);
   }
+});
+
+test('a lone missed card is served again right after it was answered, not reported as nothing due', () => {
+  const p = newProgress();
+  recordAnswer(p, cards[0], false, 'mc', true, now);
+  const onlyMissed = { units: [{ id: 'A' }], questions: [cards[0]] };
+  assert.equal(nextLearn(onlyMissed, p, { now, exclude: 'A1' }).id, 'A1');
+  const quiet = newProgress();
+  recordAnswer(quiet, cards[0], true, 'fr', true, now);
+  recordAnswer(quiet, cards[0], true, 'fr', true, now + 1);
+  // Learned and not due: nothing to serve even though the card was the last one answered.
+  assert.equal(nextLearn(onlyMissed, quiet, { now: now + 1, exclude: 'A1' }), null);
+});
+
+test('a concept run keeps a missed card in its pool until it is passed', () => {
+  const concept = [
+    { id: 'Q1', number: 1, unitId: 'U', chapterId: 'U', conceptId: 'c' },
+    { id: 'Q2', number: 2, unitId: 'U', chapterId: 'U', conceptId: 'c' },
+    { id: 'Q3', number: 3, unitId: 'U', chapterId: 'U', conceptId: 'c' },
+  ];
+  const data = { units: [{ id: 'U' }], chapters: [{ id: 'U' }], questions: concept };
+  const p = newProgress();
+  const passed = new Set();
+  const answer = (id, correct) => {
+    recordAnswer(p, concept.find(q => q.id === id), correct, 'mc', true, now);
+    if (correct) passed.add(id); else passed.delete(id);
+  };
+  const next = exclude => nextLearn(data, p, { conceptId: 'c', exclude, skip: [...passed], ahead: true, now });
+  answer('Q1', true);
+  answer('Q2', true);
+  let card = next(null);
+  assert.equal(card.id, 'Q3');
+  answer('Q3', false);
+  card = next('Q3');
+  assert.equal(card?.id, 'Q3', 'the missed card is not reported as No more cards');
+  answer('Q3', true);
+  assert.equal(next('Q3'), null, 'No more cards once every card has been passed');
 });
