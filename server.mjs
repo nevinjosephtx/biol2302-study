@@ -8,6 +8,7 @@ const routes = new Map([
   ['/styles.css', ['styles.css', 'text/css; charset=utf-8']],
   ['/app.mjs', ['app.mjs', 'text/javascript; charset=utf-8']],
   ['/study.mjs', ['study.mjs', 'text/javascript; charset=utf-8']],
+  ['/progress-backup.mjs', ['progress-backup.mjs', 'text/javascript; charset=utf-8']],
   ['/learn-session.mjs', ['learn-session.mjs', 'text/javascript; charset=utf-8']],
   ['/practice.mjs', ['practice.mjs', 'text/javascript; charset=utf-8']],
   ['/guide.mjs', ['guide.mjs', 'text/javascript; charset=utf-8']],
