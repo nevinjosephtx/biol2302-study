@@ -4,6 +4,29 @@ import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, should
 import { newProgress, nextLearn } from './study.mjs';
 import { correctLearnSessionAnswer } from './learn-session.mjs';
 
+test('due reviews mix chapters only after the first pass and within the same priority', () => {
+  const questions = [
+    { id: 'last', number: 1, unitId: 'a' },
+    { id: 'same', number: 2, unitId: 'a' },
+    { id: 'other', number: 3, unitId: 'b' },
+  ];
+  const data = { questions, units: [{ id: 'a' }, { id: 'b' }] };
+  const progress = newProgress();
+  const options = { exclude: 'last', now: 10 };
+  for (const { id } of questions) {
+    progress.learned[id] = true;
+    progress.records[id] = { status: 'correct', dueAt: 0, readyAfterTurn: 0 };
+  }
+  assert.equal(nextLearn(data, progress, options).id, 'other');
+  assert.equal(nextLearn(data, progress, { ...options, unitId: 'a' }).id, 'same');
+  assert.equal(nextLearn({ ...data, questions: questions.slice(0, 2) }, progress, options).id, 'same');
+  delete progress.learned.other;
+  assert.equal(nextLearn(data, progress, options).id, 'same');
+  progress.learned.other = true;
+  progress.records.same.status = 'incorrect';
+  assert.equal(nextLearn(data, progress, options).id, 'same');
+});
+
 test('correcting a grade replaces the attempt and keeps credit from other correct answers', () => {
   const session = startLearnSession(10);
   recordLearnSessionAnswer(session, 'a', true);
