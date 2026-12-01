@@ -135,7 +135,7 @@ function openLearn({ exclude = null, ahead = false } = {}) {
   const finished = learnSession && learnSessionStatus(learnSession) !== 'active';
   view.checkIn = finished || learnConcept ? null : nextCheckIn(data, progress);
   const question = finished || view.checkIn ? null : nextLearn(data, progress, {
-    exclude, ahead, unitId: view.learnUnit || null,
+    exclude, ahead: ahead || Boolean(learnConcept), unitId: view.learnUnit || null,
     conceptId: learnConcept?.id,
     shouldDefer: learnSession ? id => shouldDeferLearnQuestion(learnSession, id) : null,
   });
@@ -312,7 +312,7 @@ function renderCheckIn(u) {
         return;
       }
       learnConcept = concept;
-      openLearn({ ahead:true });
+      openLearn();
       $('#question-heading')?.focus();
       return;
     }
@@ -334,6 +334,13 @@ function renderEmpty() {
       openLearn();
       $('#question-heading')?.focus();
     });
+    return;
+  }
+  if (studying && learnConcept) {
+    $('#surface').innerHTML = `<article class="sheet notice">
+      <h2 id="question-heading" tabindex="-1">No more cards for ${esc(learnConcept.title)}</h2>
+      <p>Use “Return to regular Learn” to continue studying other concepts.</p>
+    </article>`;
     return;
   }
   const scope = view.learnUnit ? data.questions.filter(q => q.unitId === view.learnUnit) : data.questions;
