@@ -20,12 +20,17 @@ function loadApi() {
   return apiPromise;
 }
 
+export function startOf(video) {
+  const s = Number(video?.startSeconds);
+  return Number.isFinite(s) && s > 0 ? Math.floor(s) : 0;
+}
+
 export function embedUrl(video, origin) {
   if (!/^[a-zA-Z0-9_-]{11}$/.test(video.id)) throw new TypeError('Invalid YouTube ID.');
   const src = new URL('https://www.youtube-nocookie.com/embed/' + video.id);
   src.searchParams.set('enablejsapi', '1');
   src.searchParams.set('origin', origin);
-  src.searchParams.set('start', String(video.startSeconds ?? 0));
+  src.searchParams.set('start', String(startOf(video)));
   src.searchParams.set('autoplay', '1');
   src.searchParams.set('playsinline', '1');
   src.searchParams.set('rel', '0');
@@ -58,6 +63,17 @@ export function mountVideo(screen, video, report) {
     report(message, true);
   };
   const deadline = setTimeout(() => fail('The player did not confirm playback. Try its Play button or retry.'), 10000);
+  const start = startOf(video);
+  // YouTube sometimes ignores the `start` URL parameter (resume position, API re-init,
+  // ads). Force the exact timestamp: seek on ready, and re-seek the first time playback
+  // begins if the player is not within a second of the requested time.
+  let settled = start === 0;
+  const lockToStart = () => {
+    if (settled || !player?.getCurrentTime) return;
+    const now = player.getCurrentTime();
+    if (Math.abs(now - start) > 1) player.seekTo(start, true);
+    else settled = true;
+  };
   loadApi().then(YT => {
     if (!active || !iframe.isConnected) return;
     player = new YT.Player(iframe, {
@@ -66,6 +82,16 @@ export function mountVideo(screen, video, report) {
           if (!active) return;
           clearTimeout(deadline);
           report('', false);
+          if (start > 0) player.seekTo(start, true);
+          player.playVideo?.();
+        },
+        onStateChange: event => {
+          if (!active || settled) return;
+          if (event.data === YT.PlayerState.PLAYING) {
+            lockToStart();
+            // Check once more after playback settles; then leave the user free to scrub.
+            setTimeout(() => { lockToStart(); settled = true; }, 1200);
+          }
         },
         onError: event => {
           const blocked = [101,150].includes(event.data);

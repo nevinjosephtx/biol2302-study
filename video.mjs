@@ -4,7 +4,7 @@ const input = new URLSearchParams(location.search);
 const start = Number(input.get('start'));
 const item = {
   id: input.get('id') ?? '',
-  startSeconds: Number.isSafeInteger(start) && start >= 0 ? start : 0,
+  startSeconds: Number.isFinite(start) && start > 0 ? Math.floor(start) : 0,
   title: 'YouTube study video',
 };
 const feedback = document.querySelector('#pip-feedback');
