@@ -281,6 +281,7 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 .slide-ref { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid #b9d3da;
   background: #f1f8fa; color: #0b4f63; font-size: .8rem; cursor: pointer; text-align: left; }
 .slide-ref:hover { background: #e2f1f5; }
+.ref-note { font-size: .75rem; color: var(--muted); }
 .slide-ref-icon { width: 14px; height: 11px; border: 1.5px solid currentColor; border-radius: 2px; position: relative; flex: none; }
 .slide-ref-icon::after { content: ""; position: absolute; left: 2px; right: 2px; top: 3px; height: 1.5px; background: currentColor;
   box-shadow: 0 3px 0 currentColor; }

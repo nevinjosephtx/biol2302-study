@@ -6,7 +6,10 @@ import {
 import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
-import { STATUS_LABELS, chapterGuide, practiceQuestionId } from './guide.mjs';
+import {
+  STATUS_LABELS, bankSourceOrder, chapterGuide, displayText, figureAssetId, noMatchNote, parseBankBytes,
+  practiceQuestionId, questionMatchesSearch, weakDetail,
+} from './guide.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $all = selector => [...document.querySelectorAll(selector)];
@@ -60,7 +63,8 @@ const savedName = q => {
 };
 
 function save() {
-  if (!storeKey) return;
+  // Nothing is written until a user has been picked, so no banner can show before that.
+  if (!storeKey || !currentUser) return;
   try {
     localStorage.setItem(storeKey, JSON.stringify(progress));
   } catch {
@@ -69,11 +73,9 @@ function save() {
 }
 
 function browseList() {
-  const search = view.search.trim().toLowerCase();
   const list = data.questions.filter(q => binFor(progress, q.id) === view.bin
     && (!view.filter || q.chapterId === view.filter)
-    && (!search || (q.id + ' ' + q.title + ' ' + q.multipleChoice.prompt + ' ' + q.freeResponse.prompt)
-      .toLowerCase().includes(search)));
+    && questionMatchesSearch(q, view.search));
   return list.sort(view.bin === 'flagged' ? (a, b) => compareFlagged(progress, a, b) : lectureOrder);
 }
 
@@ -204,8 +206,15 @@ function renderRail() {
   }));
 
   const visible = browseList();
-  $('#list-status').textContent = visible.length + (visible.length === 1 ? ' question' : ' questions')
-    + (view.bin === 'flagged' ? ' · most-missed first' : ' · in lecture order');
+  const searching = view.search.trim() !== '';
+  const elsewhere = searching && !visible.length
+    ? data.questions.filter(q => binFor(progress, q.id) !== view.bin
+      && (!view.filter || q.chapterId === view.filter) && questionMatchesSearch(q, view.search)).length
+    : 0;
+  $('#list-status').textContent = !visible.length && searching
+    ? noMatchNote(elsewhere)
+    : visible.length + (visible.length === 1 ? ' question' : ' questions')
+      + (view.bin === 'flagged' ? ' · most-missed first' : ' · in lecture order');
   const list = $('#question-list');
   const scroll = list.scrollTop;
   let lastChapter = null;
@@ -407,10 +416,8 @@ function shownChoices(q) {
 }
 
 // Before answering, figures use the version with answer-revealing labels blurred.
-const assetUrl = (q, original = false) => {
-  const id = !original && q.image?.redactedAssetId && data.assets[q.image.redactedAssetId]
-    ? q.image.redactedAssetId : q.image?.assetId;
-  const asset = data.assets[id];
+const assetUrl = (q, answered = false) => {
+  const asset = data.assets[figureAssetId(q.image, data.assets, answered)];
   return asset ? 'data:' + asset.mimeType + ';base64,' + asset.data : null;
 };
 
@@ -452,7 +459,7 @@ function figureMarkup(q) {
     <div class="figure-frame"><button type="button" id="figure-preview" aria-label="Enlarge lecture figure">
       <img src="${url}" alt="${esc(q.image.alt)}" decoding="async">
     </button></div>
-    <figcaption>${giveawayIcon(q)} ${esc(q.image.caption)}</figcaption>
+    <figcaption>${giveawayIcon(q)} ${esc(displayText(q.image.caption))}</figcaption>
     <dialog id="figure-dialog" class="preview-dialog" aria-label="Enlarged course figure">
       <form method="dialog" class="row"><button type="submit" class="button">Close figure</button></form>
       <img alt="${esc(q.image.alt)}">
@@ -571,8 +578,6 @@ function renderGuide() {
       ${x.pages.length ? `<button type="button" class="button subtle" data-guide-slides="${x.id}">Slides ${x.pages.join(', ')}</button>` : ''}
       <button type="button" class="button subtle" data-guide-question="${x.id}">Practice a question</button>
     </div>`;
-  const weakDetail = x => [x.incorrect && `${x.incorrect} wrong last time`, x.misses && `${x.misses} past miss${x.misses === 1 ? '' : 'es'}`,
-    x.starred && `${x.starred} starred`].filter(Boolean).join(' · ');
   $('#surface').innerHTML = `
     <section class="saved-view guide-view">
       <h2 class="cards-title" id="question-heading" tabindex="-1">Study guide · Ch ${c.number} · ${esc(c.name)}</h2>
@@ -597,7 +602,10 @@ function renderGuide() {
         <h3>Explain it back <span class="muted">· high-priority concepts, in lecture order</span></h3>
         <ol class="guide-list">${g.explainBack.map(x => `<li>
           <details><summary>Explain in your own words: <strong>${esc(x.title)}</strong></summary>
-            <p>${esc(x.summary)}</p>${actions(x)}</details></li>`).join('')}</ol>
+            <label class="field-label" for="explain-${x.id}">Your explanation</label>
+            <textarea id="explain-${x.id}" rows="3" placeholder="Explain it in your own words first"></textarea>
+            <button type="button" class="button subtle" data-reveal>Show answer</button>
+            <div class="model-answer" tabindex="-1" hidden><p>${esc(x.summary)}</p></div>${actions(x)}</details></li>`).join('')}</ol>
       </section>
 
       ${g.keyNumbers.length ? `<section class="saved-group">
@@ -621,6 +629,12 @@ function renderGuide() {
     </section>`;
 
   $('#guide-chapter').addEventListener('change', event => { openGuide(event.target.value); $('#guide-chapter')?.focus(); });
+  $all('[data-reveal]').forEach(button => button.addEventListener('click', () => {
+    const answer = button.closest('details').querySelector('.model-answer');
+    answer.hidden = false;
+    button.hidden = true;
+    answer.focus();
+  }));
   $all('[data-guide-slides]').forEach(button => button.addEventListener('click', () => {
     const x = byConcept.get(button.dataset.guideSlides);
     const deck = chapters.get(x.deck);
@@ -722,9 +736,9 @@ function renderQuestion(q) {
                 aria-pressed="${view.format === key}" ${view.response ? 'disabled' : ''}>${label}</button>`).join('')}
           </div>
           <p class="prompt">${esc(format.prompt)}</p>
-          <p class="ref-line">${slideRefButton(q)}</p>
-          ${q.figureCue ? `<details class="hint"><summary>Figure hint</summary><p>${esc(q.figureCue)}</p></details>` : ''}
-          ${!q.image.assetId ? `<p class="muted">${esc(q.image.caption)}</p>` : ''}
+          <p class="ref-line">${slideRefButton(q)}${view.response ? '' : '<span class="ref-note">Slides may contain the answer</span>'}</p>
+          ${displayText(q.figureCue) ? `<details class="hint"><summary>Figure hint</summary><p>${esc(displayText(q.figureCue))}</p></details>` : ''}
+          ${!q.image.assetId && displayText(q.image.caption) ? `<p class="muted">${esc(displayText(q.image.caption))}</p>` : ''}
           <form id="answer-form">
             ${answerMarkup(q)}
             ${view.response ? '' : `<div class="row actions">
@@ -912,7 +926,7 @@ function renderTestQuestion(t) {
         ${figureMarkup(q)}
         <div class="answer-pane">
           <p class="prompt">${esc((item.format === 'fr' ? q.freeResponse : q.multipleChoice).prompt)}</p>
-          ${!q.image.assetId ? `<p class="muted">${esc(q.image.caption)}</p>` : ''}
+          ${!q.image.assetId && displayText(q.image.caption) ? `<p class="muted">${esc(displayText(q.image.caption))}</p>` : ''}
           <form id="answer-form">${answerMarkup(q)}</form>
         </div>
       </div>
@@ -1047,19 +1061,15 @@ function render() {
 
 // Works with the local server (/questions.json) and with static hosting such as
 // GitHub Pages, where the compressed bank is fetched and unzipped in the browser.
+// The order of sources is chosen in guide.mjs (bankSourceOrder), so GitHub Pages skips the 404.
 async function loadBank() {
-  try {
-    const response = await fetch('questions.json', { cache: 'no-cache' });
-    if (response.ok && (response.headers.get('content-type') || '').includes('json')) return await response.json();
-  } catch { /* fall through to the compressed file */ }
-  const response = await fetch('BIOL2302_Questions.json.gz', { cache: 'no-cache' });
-  if (!response.ok) throw new Error('Question data could not be loaded.');
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return JSON.parse(await new Response(stream).text());
+  for (const url of bankSourceOrder(location.hostname)) {
+    try {
+      const response = await fetch(url, { cache: 'no-cache' });
+      if (response.ok) return await parseBankBytes(new Uint8Array(await response.arrayBuffer()));
+    } catch { /* try the next source */ }
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  throw new Error('Question data could not be loaded.');
 }
 
 function readUsers() {
@@ -1200,6 +1210,9 @@ async function start() {
     view.question = null;
     view.checkIn = null;
     view.test = null;
+    // The search belongs to the previous student's view: clear it with the box.
+    view.search = '';
+    $('#search-box').value = '';
     openBrowse();
   });
   $('#unit-filter').insertAdjacentHTML('beforeend',

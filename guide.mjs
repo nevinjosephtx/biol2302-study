@@ -100,3 +100,66 @@ export function chapterGuide(data, progress, chapterId) {
       .map(([pair, difference]) => ({ pair, difference })),
   };
 }
+
+export const LOCAL_HOSTNAMES = ['localhost', '127.0.0.1', '[::1]'];
+
+// Local server: the plain JSON first. Static hosting (GitHub Pages) has no questions.json,
+// so the compressed bank goes first there and the plain file is only a fallback.
+export function bankSourceOrder(hostname) {
+  return LOCAL_HOSTNAMES.includes(hostname)
+    ? ['questions.json', 'BIOL2302_Questions.json.gz']
+    : ['BIOL2302_Questions.json.gz', 'questions.json'];
+}
+
+// Accepts gzip or plain JSON bytes and returns the parsed bank.
+export async function parseBankBytes(bytes) {
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(stream).text());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+// Helper for the caption, figure-hint and alt text: generator placeholders never reach students.
+const PLACEHOLDER_PATTERNS = [
+  /\bappears in deck figures only\b/i,
+  /\bno lecture (figure|picture|image)\b/i,
+];
+
+export function displayText(text) {
+  const value = String(text ?? '').trim();
+  if (!value || PLACEHOLDER_PATTERNS.some(pattern => pattern.test(value))) return '';
+  return value;
+}
+
+export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+// Same matching rule the question list uses (ID, title and both prompts).
+export function questionMatchesSearch(question, search) {
+  const needle = search.trim().toLowerCase();
+  if (!needle) return true;
+  return (question.id + ' ' + question.title + ' ' + question.multipleChoice.prompt + ' ' + question.freeResponse.prompt)
+    .toLowerCase().includes(needle);
+}
+
+// Status line under the search box when the search has no matches in the current bin.
+export function noMatchNote(elsewhere) {
+  if (!elsewhere) return 'No matches';
+  return `No matches in this bin · ${elsewhere === 1 ? '1 in another bin' : `${elsewhere} in other bins`}`;
+}
+
+// Which picture to show: before answering, the blurred copy when the bank has one;
+// after answering (right, wrong or still to compare) always the original.
+export function figureAssetId(image, assets, answered) {
+  if (!answered && image?.redactedAssetId && assets[image.redactedAssetId]) return image.redactedAssetId;
+  return image?.assetId;
+}
+
+// Study guide: what a concept's weak-spot line says, in plain words.
+export function weakDetail(x) {
+  return [
+    x.incorrect && `${plural(x.incorrect, 'question')} missed last time`,
+    x.misses && `${x.misses} earlier ${x.misses === 1 ? 'miss' : 'misses'}`,
+    x.starred && `${x.starred} starred`,
+  ].filter(Boolean).join(' · ');
+}

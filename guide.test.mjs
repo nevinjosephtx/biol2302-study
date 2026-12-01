@@ -1,14 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { chapterGuide, conceptStatus, pairChapter, practiceQuestionId } from './guide.mjs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import {
+  bankSourceOrder, chapterGuide, conceptStatus, displayText, figureAssetId, noMatchNote, pairChapter, parseBankBytes,
+  plural, practiceQuestionId, questionMatchesSearch, weakDetail,
+} from './guide.mjs';
 import { newProgress, recordAnswer, toggleStar } from './study.mjs';
 
 const q = (id, conceptId, chapterId, page, extra = {}) => ({
   id, number: Number(id.slice(1)), conceptId, chapterId, unitId: chapterId, title: id, concept: '', explanation: '',
   slides: { deck: chapterId, pages: [page] }, ...extra,
 });
+
+const bankBytes = readFileSync(new URL('./BIOL2302_Questions.json.gz', import.meta.url));
+const bank = JSON.parse(gunzipSync(bankBytes));
 
 const data = {
   chapters: [{ id: 'A' }, { id: 'B' }],
@@ -85,4 +91,71 @@ test('practice picks the question wrong last time, then the most missed, then ba
   progress.records.x3 = { status: 'incorrect', misses: 1 };
   assert.equal(practiceQuestionId(progress, concept), 'x3');
   assert.deepEqual(concept.questionIds, ['x1', 'x2', 'x3']);
+});
+
+
+test('local hosts try questions.json first; other hosts (GitHub Pages) try the .gz first', () => {
+  assert.deepEqual(bankSourceOrder('localhost'), ['questions.json', 'BIOL2302_Questions.json.gz']);
+  assert.deepEqual(bankSourceOrder('127.0.0.1'), ['questions.json', 'BIOL2302_Questions.json.gz']);
+  assert.deepEqual(bankSourceOrder('nevinjosephtx.github.io'), ['BIOL2302_Questions.json.gz', 'questions.json']);
+});
+
+test('bank bytes parse from gzip and from plain JSON', async () => {
+  const fromGzip = await parseBankBytes(new Uint8Array(bankBytes));
+  assert.equal(fromGzip.questions.length, bank.questions.length);
+  const plain = new TextEncoder().encode(JSON.stringify({ schemaVersion: 1, questions: [1] }));
+  assert.deepEqual(await parseBankBytes(plain), { schemaVersion: 1, questions: [1] });
+  const small = await parseBankBytes(new Uint8Array(gzipSync('{"ok":true}')));
+  assert.deepEqual(small, { ok: true });
+});
+
+test('placeholder captions and locators never reach the student', () => {
+  assert.equal(displayText('Optional — appears in deck figures only.'), '');
+  assert.equal(displayText('No lecture figure for this topic.'), '');
+  assert.equal(displayText('  Lecture slide 9 · Table · source PDF p. 5 '), 'Lecture slide 9 · Table · source PDF p. 5');
+  assert.equal(displayText(undefined), '');
+  // Every placeholder caption in the real bank is filtered; no real caption is.
+  for (const q of bank.questions) {
+    const caption = q.image?.caption ?? '';
+    if (/appears in deck figures only|No lecture figure/i.test(caption)) assert.equal(displayText(caption), '', q.id);
+    else if (caption) assert.equal(displayText(caption), caption.trim(), q.id);
+  }
+});
+
+test('study guide weak-spot wording reads plainly and handles plurals', () => {
+  assert.equal(weakDetail({ incorrect: 1, misses: 1, starred: 0 }), '1 question missed last time · 1 earlier miss');
+  assert.equal(weakDetail({ incorrect: 2, misses: 3, starred: 1 }), '2 questions missed last time · 3 earlier misses · 1 starred');
+  assert.equal(weakDetail({ incorrect: 0, misses: 0, starred: 2 }), '2 starred');
+  assert.equal(plural(1, 'miss', 'misses'), '1 miss');
+  assert.equal(plural(0, 'question'), '0 questions');
+});
+
+test('search matches ID, title and prompts, case-insensitively', () => {
+  const q = { id: 'IM43-Q1', title: 'Ig classes', multipleChoice: { prompt: 'Which antibody crosses the placenta?' }, freeResponse: { prompt: 'Explain IgG.' } };
+  assert.equal(questionMatchesSearch(q, ''), true);
+  assert.equal(questionMatchesSearch(q, ' im43 '), true);
+  assert.equal(questionMatchesSearch(q, 'PLACENTA'), true);
+  assert.equal(questionMatchesSearch(q, 'lysozyme'), false);
+});
+
+test('no-match note says where the matches are', () => {
+  assert.equal(noMatchNote(0), 'No matches');
+  assert.equal(noMatchNote(1), 'No matches in this bin · 1 in another bin');
+  assert.equal(noMatchNote(4), 'No matches in this bin · 4 in other bins');
+});
+
+test('the figure is the blurred copy before answering and the original after, for every question', () => {
+  let checked = 0;
+  for (const q of bank.questions) {
+    if (!q.image?.assetId) continue;
+    checked += 1;
+    const before = figureAssetId(q.image, bank.assets, false);
+    const after = figureAssetId(q.image, bank.assets, true);
+    assert.equal(after, q.image.assetId, q.id);
+    assert.ok(bank.assets[after], q.id);
+    assert.ok(bank.assets[before], q.id);
+    if (q.image.redactedAssetId) assert.equal(before, q.image.redactedAssetId, q.id);
+    else assert.equal(before, q.image.assetId, q.id);
+  }
+  assert.ok(checked > 300);
 });
