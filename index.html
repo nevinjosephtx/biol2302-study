@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#142638">
+  <title>BIOL 2302 Study</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#question-area">Skip to practice</a>
+  <header class="top">
+    <div class="top-inner">
+      <div class="brand">
+        <p class="course">BIOL 2302</p>
+        <h1>Anatomy &amp; Physiology Review</h1>
+      </div>
+      <div class="session-switch" role="group" aria-label="Study mode">
+        <button id="browse-mode" class="mode active" type="button" aria-pressed="true">Browse</button>
+        <button id="learn-mode" class="mode" type="button" aria-pressed="false">Learn</button>
+      </div>
+    </div>
+  </header>
+  <main class="layout" id="app">
+    <aside class="rail" aria-label="Question library">
+      <section class="rail-panel bins" aria-label="Question bins">
+        <h2>Question bins</h2>
+        <div id="bin-buttons" class="bin-buttons"></div>
+        <p class="rail-count">Progress is saved in this browser.</p>
+      </section>
+      <section class="rail-panel question-library" aria-label="Find a question">
+        <label for="unit-filter">Unit</label>
+        <select id="unit-filter"><option value="">All units</option></select>
+        <label for="search-box">Find a question</label>
+        <input id="search-box" type="search" placeholder="Concept or card ID">
+        <p id="list-status" class="rail-count" aria-live="polite"></p>
+        <div id="question-list" class="question-list"></div>
+      </section>
+    </aside>
+    <section id="question-area" class="workspace" aria-label="Practice" tabindex="-1">
+      <div id="summary"></div>
+      <div id="surface" aria-live="off">
+        <div class="sheet notice" role="status">Loading the question bank…</div>
+      </div>
+    </section>
+  </main>
+  <section class="mini-player" id="mini-player" aria-label="Floating video player" hidden>
+    <div class="player-bar">
+      <button type="button" id="player-grip" class="player-grip" title="Drag to move. You can also use the arrow keys." aria-label="Move video player with arrow keys">
+        <span aria-hidden="true">⠿</span>
+      </button>
+      <span id="player-title">Video</span>
+      <button type="button" class="player-close" id="player-close" aria-label="Close video player">×</button>
+    </div>
+    <div id="player-screen" class="player-screen"></div>
+    <p id="player-status" class="player-status" role="status" hidden></p>
+    <div id="player-actions" class="player-actions" hidden>
+      <button type="button" id="player-retry">Retry</button>
+      <button type="button" id="player-copy">Copy video address</button>
+    </div>
+  </section>
+  <p class="storage-warning" id="storage-warning" role="status" hidden>
+    Progress could not be saved in this browser. This session can continue.
+  </p>
+</body>
+</html>

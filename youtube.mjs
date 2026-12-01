@@ -1,0 +1,85 @@
+let apiPromise;
+
+function loadApi() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (!apiPromise) {
+    apiPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://www.youtube.com/iframe_api';
+      window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('YouTube player API unavailable'));
+      };
+      document.head.append(script);
+    }).catch(error => {
+      apiPromise = null;
+      throw error;
+    });
+  }
+  return apiPromise;
+}
+
+export function embedUrl(video, origin) {
+  if (!/^[a-zA-Z0-9_-]{11}$/.test(video.id)) throw new TypeError('Invalid YouTube ID.');
+  const src = new URL('https://www.youtube-nocookie.com/embed/' + video.id);
+  src.searchParams.set('enablejsapi', '1');
+  src.searchParams.set('origin', origin);
+  src.searchParams.set('start', String(video.startSeconds ?? 0));
+  src.searchParams.set('autoplay', '1');
+  src.searchParams.set('playsinline', '1');
+  src.searchParams.set('rel', '0');
+  return src;
+}
+
+export function watchUrl(video) {
+  const url = new URL('https://www.youtube.com/watch');
+  url.searchParams.set('v', video.id);
+  if (video.startSeconds) url.searchParams.set('t', video.startSeconds + 's');
+  return url.toString();
+}
+
+export function mountVideo(screen, video, report) {
+  let player;
+  let active = true;
+  const iframe = document.createElement('iframe');
+  iframe.id = 'youtube-frame';
+  iframe.title = video.title;
+  iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+  iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+  iframe.src = embedUrl(video, location.origin).toString();
+  screen.replaceChildren(iframe);
+  report('Loading YouTube…', false);
+
+  const fail = message => {
+    if (!active) return;
+    clearTimeout(deadline);
+    report(message, true);
+  };
+  const deadline = setTimeout(() => fail('The player did not confirm playback. Try its Play button or retry.'), 10000);
+  loadApi().then(YT => {
+    if (!active || !iframe.isConnected) return;
+    player = new YT.Player(iframe, {
+      events: {
+        onReady: () => {
+          if (!active) return;
+          clearTimeout(deadline);
+          report('', false);
+        },
+        onError: event => {
+          const blocked = [101,150].includes(event.data);
+          fail(blocked ? 'The owner disabled embedded playback for this video.'
+            : 'YouTube could not play this video here. Check your connection or retry.');
+        },
+      },
+    });
+  }).catch(() => fail('YouTube could not be reached. Check your connection or retry.'));
+
+  return () => {
+    active = false;
+    clearTimeout(deadline);
+    player?.destroy();
+    screen.replaceChildren();
+  };
+}

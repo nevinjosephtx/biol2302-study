@@ -4,17 +4,14 @@ A local study app for the Immune, Respiratory, Urinary, Digestive, and Reproduct
 
 ## Start on Windows
 
-1. Install [Node.js 20 or newer](https://nodejs.org/en/download) if needed.
-2. Extract the ZIP. Open the `biol2302-study` folder in a terminal.
-3. Run:
+1. Download and extract the ZIP.
+2. Open the extracted folder and double-click **Start Study App.cmd**.
 
-   ```powershell
-   npm.cmd start
-   ```
+The launcher opens [http://127.0.0.1:4173](http://127.0.0.1:4173), using Chrome when installed. Keep the launcher window open while studying, and close it when finished. The launcher uses Windows PowerShell, so it requires no additional packages or administrator setup.
 
-4. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep the terminal open while you study. Use **Ctrl+C** to stop the server.
+Your bins and Learn progress survive closing the browser or launcher. Relaunch with the same browser profile to continue. Clearing site data for the local address clears its saved progress.
 
-On macOS or Linux, use `npm start`. There are no package dependencies to install. If port 4173 is in use on Windows, run `$env:PORT = '4174'` and then `npm.cmd start`. Use the address printed by the server. Choose the same address each time to see your saved progress.
+On macOS or Linux, install [Node.js 20 or newer](https://nodejs.org/en/download), run `npm start`, and open the printed address. The same command is available on Windows as `npm.cmd start` if you prefer using Node.
 
 ## Study controls
 
@@ -22,7 +19,7 @@ On macOS or Linux, use `npm start`. There are no package dependencies to install
 - **Free response** checks the model answer and recognized equivalents. When the wording needs judgment, compare it with the supplied model and mark the result yourself.
 - **Picture-in-Picture** is available before you answer in desktop Chrome. It opens the timestamped video in Chrome's movable, always-on-top window. Chrome's top bar lets you return to the study tab. Browsers without native support use a draggable player inside the page. Click a lecture figure to enlarge it.
 - Questions and progress work offline on the local server. Videos need internet access and the uploader's permission for embedded playback. If playback fails, use Retry or copy the address.
-- The browser saves progress for this local address. Different browser profiles or ports have separate progress.
+- Different browser profiles and local addresses have separate saved progress.
 
 ## Learn mode
 
@@ -60,4 +57,4 @@ npm.cmd start
 npm.cmd test
 ```
 
-The app loads `BIOL2302_Questions.json` directly. Schema version 1 contains units, concepts, questions, verified video references, and an image catalog keyed by asset ID.
+The launcher serves the question bank from `BIOL2302_Questions.json.gz`. Its decompressed contents contain the units, concepts, questions, verified video references, and image catalog.
