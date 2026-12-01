@@ -98,6 +98,22 @@ test('written grading accepts a model match and leaves paraphrases for review', 
   assert.equal(gradeWritten(alternate,'Glomerulus'),'review');
 });
 
+test('written grading accepts list answers in any order, but not for sequences', () => {
+  const q = id => bank.questions.find(item=>item.id===id);
+  assert.equal(gradeWritten(q('RS07-Q1'),'maxillary, frontal, sphenoidal and ethmoidal sinuses'),'correct');
+  assert.equal(gradeWritten(q('RS07-Q1'),'Maxillary sinuses, frontal sinuses, sphenoidal sinuses, ethmoidal sinuses'),'correct');
+  assert.equal(gradeWritten(q('RS07-Q1'),'maxillary, frontal, sphenoidal'),'review');
+  assert.equal(gradeWritten(q('RS29-Q1'),'aortic and carotid bodies'),'correct');
+  assert.equal(gradeWritten(q('DG35-Q1'),'K, E, D, A'),'correct');
+  assert.equal(gradeWritten(q('DG39-Q2'),'high LDL and low HDL'),'correct');
+  assert.equal(gradeWritten(q('DG39-Q2'),'high HDL and low LDL'),'review');
+  // "Order ..." and "from ... to ..." prompts keep the exact sequence.
+  assert.equal(gradeWritten(q('DG03-Q2'),'Submucosa, mucosa, muscularis, serosa'),'review');
+  assert.equal(gradeWritten(q('DG03-Q2'),'Mucosa, submucosa, muscularis, serosa'),'correct');
+  assert.equal(gradeWritten(q('UR04-Q1'),'ureter, renal pelvis, major calyx, minor calyx'),'review');
+  assert.equal(gradeWritten(q('RS17-Q1'),'capillary endothelial cell, fused basement membranes, type I alveolar cell'),'review');
+});
+
 test('the embedded player preserves the verified video and timestamp', () => {
   const item=bank.questions.find(q=>q.video?.startSeconds>0).video;
   const result=embedUrl(item,'http://127.0.0.1:4173');
