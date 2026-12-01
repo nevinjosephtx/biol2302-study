@@ -61,11 +61,11 @@ test('figures and their redacted versions exist in the bank assets', () => {
   }
 });
 
-test('the figure slide named in each asset id is listed in the question slide refs', () => {
+test('the figure source slide is the first question slide reference', () => {
   for (const { id, image, slides } of questions) {
     const match = image?.assetId?.match(/^([A-Za-z]+)_s(\d+)_/);
     if (!match || match[1] !== slides.deck) continue;
-    assert.ok(slides.pages.includes(Number(match[2])), `${id} figure slide ${match[2]} missing from ${slides.pages}`);
+    assert.equal(slides.pages[0], Number(match[2]), `${id} should open its figure source slide`);
   }
 });
 
