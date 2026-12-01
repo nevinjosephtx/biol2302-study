@@ -54,7 +54,9 @@ export function binFor(progress, id) {
 export function flaggedTier(progress, id) {
   const starred = isStarred(progress, id);
   const wrong = binOf(progress, id) === 'incorrect';
-  return starred && wrong ? 0 : starred ? 1 : 2;
+  if (starred && wrong) return 0;
+  if (starred) return 1;
+  return 2;
 }
 
 export function compareFlagged(progress, a, b) {
