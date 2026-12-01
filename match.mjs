@@ -68,7 +68,21 @@ export function tryMatch(state, promptId, answerId, now = Date.now()) {
   return { state: { ...state, matched, finishedAt }, correct: true };
 }
 
-// Each mistake adds a 1-second penalty, as in Knowt Match.
+// One click on the board. Board = { game, selected:{side,id}|null, wrong:[promptId, answerId]|null }.
+// A click on the selected tile clears it, a click on the same side moves the selection, and a click on
+// the other side tries the pair. `wrong` holds the last wrong pair so the UI can flag it until the next click.
+export function pickTile(board, side, id, now = Date.now()) {
+  const { selected } = board;
+  if (!selected || selected.side === side) {
+    const same = selected?.side === side && selected.id === id;
+    return { ...board, selected: same ? null : { side, id }, wrong: null };
+  }
+  const [promptId, answerId] = side === 'answer' ? [selected.id, id] : [id, selected.id];
+  const { state, correct } = tryMatch(board.game, promptId, answerId, now);
+  return { game: state, selected: null, wrong: correct ? null : [promptId, answerId] };
+}
+
+// Round result. The UI shows matches and mistakes only (no timed modes); seconds is kept for tests/analytics.
 export function matchScore(state) {
   const seconds = ((state.finishedAt ?? state.startedAt) - state.startedAt) / 1000 + state.mistakes;
   return { seconds: Math.round(seconds * 10) / 10, mistakes: state.mistakes, missedIds: state.missedIds };
