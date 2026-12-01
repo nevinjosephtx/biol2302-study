@@ -1,7 +1,7 @@
 // Practice test (Knowt-style): pick chapters, a length and a format, answer every question
 // without feedback, then get one score report by chapter and by concept.
-import { gradeWritten } from './study.mjs';
-import { formatFor, matchResult } from './decks.mjs';
+import { gradeWritten } from './study.mjs?v=decks-1';
+import { formatFor, matchResult } from './decks.mjs?v=decks-1';
 
 export const TEST_SIZES = [10, 20, 30, 50];
 

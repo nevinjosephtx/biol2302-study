@@ -1,7 +1,7 @@
 // Chapter study guide (NotebookLM-style): pure functions that turn the question bank and the
 // student's saved progress into a per-chapter guide. Read-only: nothing here changes progress.
 
-import { chapterStats, isStarred, missesOf } from './study.mjs';
+import { chapterStats, isStarred, missesOf } from './study.mjs?v=decks-1';
 
 export const STATUS_LABELS = { weak:'Needs work', learning:'Learning', mastered:'Mastered', new:'Not started' };
 const WEAK_SPOT_LIMIT = 5;
