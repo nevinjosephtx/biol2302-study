@@ -161,11 +161,41 @@ function answerForms(answer) {
   return forms.map(normalize);
 }
 
+const splitList = text => text.replace(/\.\s*$/, '')
+  .split(/\s*[,;]\s*(?:and\s+|or\s+|&\s+)?|\s+(?:and|&)\s+/i).map(normalize).filter(Boolean);
+
+// A noun shared by every item of a list answer: "sinuses" in "Frontal, ethmoidal, and maxillary sinuses".
+function sharedNoun(items) {
+  const lastWords = items.at(-1).split(' ');
+  const othersAreSingleWords = items.slice(0, -1).every(item => !item.includes(' '));
+  if (lastWords.length < 2 || !othersAreSingleWords) return '';
+  return lastWords.slice(1).join(' ');
+}
+
+const sortedWithout = (items, noun) =>
+  items.map(item => noun && item.endsWith(` ${noun}`) ? item.slice(0, -noun.length - 1) : item).sort();
+
+const ORDERED_PROMPT = /\border\b|\bfrom\b.+\bto\b/i;
+
+// Accepts a list answer in any order ("aortic and carotid bodies"), unless the prompt asks for a sequence.
+function sameList(question, input) {
+  if (ORDERED_PROMPT.test(question.freeResponse.prompt)) return false;
+  const reply = splitList(input);
+  if (reply.length < 2) return false;
+  return question.freeResponse.acceptedAnswers.some(answer => {
+    const expected = splitList(answer);
+    if (expected.length !== reply.length) return false;
+    const noun = sharedNoun(expected);
+    const want = sortedWithout(expected, noun);
+    return sortedWithout(reply, noun).every((item, i) => item === want[i]);
+  });
+}
+
 export function gradeWritten(question, input) {
   const reply = normalize(input);
   if (!reply) return 'review';
   const expected = question.freeResponse.acceptedAnswers.flatMap(answerForms);
-  if (expected.includes(reply)) return 'correct';
+  if (expected.includes(reply) || sameList(question, input)) return 'correct';
   const mcAnswer = question.multipleChoice.correctText;
   if (answerForms(mcAnswer).some(answer => expected.includes(answer))) {
     const alternatives = question.multipleChoice.choices.filter(choice => choice.id !== question.multipleChoice.correctChoiceId);
