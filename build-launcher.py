@@ -14,6 +14,7 @@ files = (
     "styles.css",
     "app.mjs",
     "study.mjs",
+    "progress-backup.mjs",
     "learn-session.mjs",
     "practice.mjs",
     "guide.mjs",

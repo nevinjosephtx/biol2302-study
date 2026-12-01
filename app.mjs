@@ -3,6 +3,7 @@ import {
   missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, retractAnswer, saveCheckIn,
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
+import { MAX_BACKUP_BYTES, parseBackupProgress, saveRestoredProfile } from './progress-backup.mjs';
 import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, retractLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
@@ -1185,6 +1186,8 @@ function chooseUser() {
           <input id="who-input" maxlength="40" autocomplete="off" placeholder="Your name">
           <button type="submit">Create</button>
         </div>
+        <label for="who-backup">Restore from a backup (optional)</label>
+        <input id="who-backup" type="file" accept=".json,application/json">
         <p class="who-error" role="alert" hidden></p>
       </form>
     </div>`;
@@ -1198,8 +1201,10 @@ function chooseUser() {
     overlay.querySelectorAll('.who-user').forEach(button => button.addEventListener('click', () => {
       done(users.find(u => u.id === button.dataset.id));
     }));
-    overlay.querySelector('form').addEventListener('submit', event => {
+    let restoring = false;
+    overlay.querySelector('form').addEventListener('submit', async event => {
       event.preventDefault();
+      if (restoring || overlay.classList.contains('closing')) return;
       const input = overlay.querySelector('#who-input');
       const error = overlay.querySelector('.who-error');
       const name = input.value.trim().replace(/\s+/g, ' ');
@@ -1215,6 +1220,24 @@ function chooseUser() {
         return;
       }
       const user = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name };
+      const file = overlay.querySelector('#who-backup').files[0];
+      if (file) {
+        restoring = true;
+        try {
+          if (file.size > MAX_BACKUP_BYTES) throw new Error('Choose a backup no larger than 1 MB.');
+          const restored = parseBackupProgress(await file.text());
+          if (overlay.classList.contains('closing')) return;
+          if (!confirm(`Restore ${Object.keys(restored.records).length} answered cards into the new profile “${name}”?`)) return;
+          saveRestoredProfile(localStorage, usersKey, userStoreKey(user.id), user, restored);
+          done(user);
+        } catch {
+          error.textContent = 'Could not restore this backup. Check the file, profile name, and available browser storage.';
+          error.hidden = false;
+        } finally {
+          restoring = false;
+        }
+        return;
+      }
       // First user on a browser that used the app before profiles existed keeps that progress.
       if (!users.length) {
         try {
