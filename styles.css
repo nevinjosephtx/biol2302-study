@@ -379,7 +379,7 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 }
 .chapter-panel summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
 .chapter-panel summary::-webkit-details-marker { display: none; }
-.chapter-panel summary::after { content: "?"; color: var(--muted); transition: transform .2s; }
+.chapter-panel summary::after { content: "▾"; color: var(--muted); transition: transform .2s; }
 .chapter-panel:not([open]) summary::after { transform: rotate(-90deg); }
 .chapter-panel summary h2 { margin: 0; }
 .chapter-panel[open] summary { margin-bottom: 8px; }

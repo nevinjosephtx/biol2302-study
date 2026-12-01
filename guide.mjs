@@ -31,7 +31,7 @@ export function conceptStatus(progress, questions) {
   return { status, answered, incorrect, mastered, misses, starred, weakness, total: questions.length };
 }
 
-// Words that identify a confusable pair, e.g. "Chief vs parietal cells"  ["chief", "parietal"].
+// Words that identify a confusable pair, e.g. "Chief vs parietal cells" → ["chief", "parietal"].
 function pairTerms(pair) {
   return pair[0].toLowerCase().split(/\s+vs\.?\s+/)
     .map(side => side.replace(/[^a-z0-9 -]/g, ' ').split(/\s+/).filter(w => w.length > 2)[0])
@@ -145,7 +145,7 @@ export function questionMatchesSearch(question, search) {
 // Status line under the search box when the search has no matches in the current bin.
 export function noMatchNote(elsewhere) {
   if (!elsewhere) return 'No matches';
-  return `No matches in this bin � ${elsewhere === 1 ? '1 in another bin' : `${elsewhere} in other bins`}`;
+  return `No matches in this bin · ${elsewhere === 1 ? '1 in another bin' : `${elsewhere} in other bins`}`;
 }
 
 // Which picture to show: before answering, the blurred copy when the bank has one;
@@ -161,5 +161,5 @@ export function weakDetail(x) {
     x.incorrect && `${plural(x.incorrect, 'question')} missed last time`,
     x.misses && `${x.misses} earlier ${x.misses === 1 ? 'miss' : 'misses'}`,
     x.starred && `${x.starred} starred`,
-  ].filter(Boolean).join(' � ');
+  ].filter(Boolean).join(' · ');
 }
