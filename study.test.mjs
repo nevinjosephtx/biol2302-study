@@ -107,3 +107,60 @@ test('the embedded player preserves the verified video and timestamp', () => {
   assert.equal(result.searchParams.get('origin'),'http://127.0.0.1:4173');
   assert.equal(watchUrl(item),item.url);
 });
+
+test('starring moves a question into Starred + Incorrect, ranked by misses then star/incorrect tier', async () => {
+  const { binFor, toggleStar, compareFlagged, toggleSaved, isSaved, chapterStats } = await import('./study.mjs');
+  const p = newProgress();
+  assert.equal(binFor(p,'A1'),'default');
+  toggleStar(p,'A1');
+  assert.equal(binFor(p,'A1'),'flagged');
+  recordAnswer(p,cards[1],false,'mc',false,now);            // A2 incorrect once
+  recordAnswer(p,cards[2],false,'mc',false,now);            // B1 incorrect twice and starred
+  recordAnswer(p,cards[2],false,'mc',false,now);
+  toggleStar(p,'B1');
+  recordAnswer(p,cards[3],true,'mc',false,now);             // B2 correct
+  assert.equal(binFor(p,'B2'),'correct');
+  const flagged = cards.filter(c => binFor(p,c.id) === 'flagged').sort((a,b) => compareFlagged(p,a,b)).map(c => c.id);
+  assert.deepEqual(flagged,['B1','A2','A1']);                // most misses first; then incorrect over star-only at equal misses? A2 has 1 miss, A1 has 0
+  recordAnswer(p,cards[0],false,'mc',false,now);            // A1: starred + incorrect, 1 miss -> beats A2 (incorrect only, 1 miss)
+  const again = cards.filter(c => binFor(p,c.id) === 'flagged').sort((a,b) => compareFlagged(p,a,b)).map(c => c.id);
+  assert.deepEqual(again,['B1','A1','A2']);
+  toggleStar(p,'B1');
+  assert.equal(binFor(p,'B1'),'flagged');                   // still incorrect
+  const q = { id:'A1', slides:{ deck:'IM', pages:[1,2,3,4,5,6] } };
+  assert.equal(toggleSaved(p,q),true);
+  assert.equal(isSaved(p,'A1'),true);
+  assert.deepEqual(p.saved[0].pages,[1,2,3,4,5]);
+  assert.deepEqual(readProgress(JSON.stringify(p)).saved,p.saved);
+  assert.equal(toggleSaved(p,q),false);
+  const stats = chapterStats({ questions:[{ id:'A1', chapterId:'X' },{ id:'A2', chapterId:'X' }] }, p, 'X');
+  assert.equal(stats.answered,2);
+  assert.equal(stats.correct,0);
+});
+
+test('every question has a slide reference on a real deck page and a chapter', () => {
+  const counts = Object.fromEntries(bank.chapters.map(c => [c.id,c.slideCount]));
+  for (const q of bank.questions) {
+    assert.ok(counts[q.chapterId], q.id);
+    assert.ok(q.slides.pages.length >= 1 && q.slides.pages.length <= 5, q.id);
+    for (const page of q.slides.pages) assert.ok(page >= 1 && page <= counts[q.slides.deck], q.id);
+  }
+});
+
+test('progress saved by earlier versions of the app still loads (logins survive updates)', () => {
+  // Shape written by the first release, before stars and saved slides existed.
+  const old = JSON.stringify({ version:1, turn:3, records:{ A1:{ status:'incorrect', misses:2, attempts:2 } },
+    learned:{ A1:true }, focus:{}, completedCheckIns:{} });
+  const p = readProgress(old);
+  assert.equal(p.turn,3);
+  assert.equal(p.records.A1.misses,2);
+  assert.deepEqual(p.starred,{});
+  assert.deepEqual(p.saved,[]);
+});
+
+test('storage key names stay fixed so existing users and progress are found after updates', async () => {
+  const src = await readFile(new URL('./app.mjs',import.meta.url),'utf8');
+  assert.match(src,/legacyKey = 'biol2302-study-progress-v1'/);
+  assert.match(src,/usersKey = 'biol2302-study-users-v1'/);
+  assert.match(src,/legacyKey \+ ':user:' \+ id/);
+});

@@ -1,8 +1,10 @@
-export const BINS = ['default', 'correct', 'incorrect'];
+// The three bins shown in the app. 'flagged' is the "Starred + Incorrect" bin:
+// every starred question plus every question whose latest answer was wrong.
+export const BINS = ['default', 'correct', 'flagged'];
 export const DAY = 24 * 60 * 60 * 1000;
 
 export function newProgress() {
-  return { version: 1, turn: 0, records: {}, learned: {}, focus: {}, completedCheckIns: {} };
+  return { version: 1, turn: 0, records: {}, learned: {}, focus: {}, completedCheckIns: {}, starred: {}, saved: [] };
 }
 
 export function readProgress(raw) {
@@ -10,6 +12,8 @@ export function readProgress(raw) {
     const saved = JSON.parse(raw);
     if (saved?.version === 1 && Number.isInteger(saved.turn) && saved.records
         && saved.learned && saved.focus && saved.completedCheckIns) {
+      saved.starred ??= {};
+      saved.saved = Array.isArray(saved.saved) ? saved.saved : [];
       return saved;
     }
   } catch {
@@ -18,8 +22,61 @@ export function readProgress(raw) {
   return newProgress();
 }
 
+// Latest answer status of a question: 'default' (never answered), 'correct' or 'incorrect'.
 export function binOf(progress, id) {
   return progress.records[id]?.status ?? 'default';
+}
+
+export function isStarred(progress, id) {
+  return Boolean(progress.starred?.[id]);
+}
+
+export function toggleStar(progress, id) {
+  progress.starred ??= {};
+  if (progress.starred[id]) delete progress.starred[id];
+  else progress.starred[id] = Date.now();
+  return isStarred(progress, id);
+}
+
+export function missesOf(progress, id) {
+  return progress.records[id]?.misses ?? 0;
+}
+
+// Which of the three app bins a question sits in. Starred questions always live in
+// "Starred + Incorrect", whatever their last answer was.
+export function binFor(progress, id) {
+  const status = binOf(progress, id);
+  return isStarred(progress, id) || status === 'incorrect' ? 'flagged' : status;
+}
+
+// Ranking inside "Starred + Incorrect": most times wrong first; ties broken by
+// incorrect + starred, then starred only, then incorrect only.
+export function flaggedTier(progress, id) {
+  const starred = isStarred(progress, id);
+  const wrong = binOf(progress, id) === 'incorrect';
+  return starred && wrong ? 0 : starred ? 1 : 2;
+}
+
+export function compareFlagged(progress, a, b) {
+  return missesOf(progress, b.id) - missesOf(progress, a.id)
+    || flaggedTier(progress, a.id) - flaggedTier(progress, b.id)
+    || a.number - b.number;
+}
+
+// Saved slide sets: references only (deck + page numbers), never image copies.
+export function isSaved(progress, id) {
+  return progress.saved.some(item => item.id === id);
+}
+
+export function toggleSaved(progress, question, now = Date.now()) {
+  const at = progress.saved.findIndex(item => item.id === question.id);
+  if (at >= 0) {
+    progress.saved.splice(at, 1);
+    return false;
+  }
+  const { deck, pages } = question.slides;
+  progress.saved.push({ id: question.id, deck, pages: pages.slice(0, 5), at: now });
+  return true;
 }
 
 function schedule(previous, correct, mode, turn, now) {
@@ -134,20 +191,36 @@ export function nextLearn(data, progress, { unitId = null, exclude = null, ahead
   const active = unitId ?? availableUnit(data, progress);
   const candidates = [];
   for (const q of data.questions) {
-    if (q.id === exclude || (unitId && q.unitId !== unitId)) continue;
+    if (q.id === exclude || (unitId && q.unitId !== unitId && q.chapterId !== unitId)) continue;
     const record = progress.records[q.id];
     const seenInLearn = Boolean(progress.learned[q.id]);
     const focused = (progress.focus[q.conceptId] ?? 0) > (record?.lastAt ?? 0);
     const gapPassed = !record || record.readyAfterTurn <= progress.turn;
     const due = record && record.dueAt <= now && gapPassed;
     const focusReady = focused && gapPassed;
-    const firstPass = !seenInLearn && (!active || q.unitId === active);
+    const firstPass = !seenInLearn && (!active || q.unitId === active || q.chapterId === active);
     const rank = focusReady ? 0 : due && record.status === 'incorrect' ? 1
       : due && seenInLearn ? 2 : firstPass ? 3 : ahead ? 4 : null;
     if (rank !== null) candidates.push({ q, rank, time: record?.dueAt ?? 0 });
   }
   candidates.sort((a,b) => a.rank - b.rank || a.time - b.time || a.q.number - b.q.number);
   return candidates[0]?.q ?? null;
+}
+
+// Score/progress for one chapter (lecture deck).
+export function chapterStats(data, progress, chapterId) {
+  const qs = data.questions.filter(q => (q.chapterId ?? q.unitId) === chapterId);
+  let answered = 0, correct = 0, mastered = 0, misses = 0;
+  for (const q of qs) {
+    const r = progress.records[q.id];
+    if (!r) continue;
+    answered += 1;
+    correct += r.status === 'correct';
+    mastered += Boolean(r.mastered);
+    misses += r.misses ?? 0;
+  }
+  return { total: qs.length, answered, correct, mastered, misses,
+    score: answered ? Math.round(100 * correct / answered) : 0 };
 }
 
 export function unitTopicStats(data, progress, unitId) {

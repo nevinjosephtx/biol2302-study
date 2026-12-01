@@ -30,9 +30,13 @@
         <div id="bin-buttons" class="bin-buttons"></div>
         <p class="rail-count">Progress is saved in this browser.</p>
       </section>
+      <details class="rail-panel chapter-panel" id="chapter-panel" open>
+        <summary><h2>Chapter progress</h2></summary>
+        <div id="chapter-progress" class="chapter-progress"></div>
+      </details>
       <section class="rail-panel question-library" aria-label="Find a question">
-        <label for="unit-filter">Unit</label>
-        <select id="unit-filter"><option value="">All units</option></select>
+        <label for="unit-filter">Chapter</label>
+        <select id="unit-filter"><option value="">All chapters</option></select>
         <label for="search-box">Find a question</label>
         <input id="search-box" type="search" placeholder="Concept or card ID">
         <p id="list-status" class="rail-count" aria-live="polite"></p>

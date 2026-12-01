@@ -12,9 +12,17 @@ const routes = new Map([
   ['/youtube.mjs', ['youtube.mjs', 'text/javascript; charset=utf-8']],
   ['/video.mjs', ['video.mjs', 'text/javascript; charset=utf-8']],
   ['/video.html', ['video.html', 'text/html; charset=utf-8']],
+  ['/slides.mjs', ['slides.mjs', 'text/javascript; charset=utf-8']],
   ['/questions.json', ['BIOL2302_Questions.json.gz', 'application/json; charset=utf-8']],
   ['/health', [null, 'text/plain; charset=utf-8']],
 ]);
+// Lecture slide images: /slides/<deck>/<NNN>.webp (fixed pattern, so no path traversal).
+for (const [deck, count] of [['IM', 96], ['RS', 106], ['DG', 94], ['UR', 68], ['RP', 59]]) {
+  for (let n = 1; n <= count; n++) {
+    const file = `slides/${deck}/${String(n).padStart(3, '0')}.webp`;
+    routes.set('/' + file, [file, 'image/webp']);
+  }
+}
 const decompress = promisify(gunzip);
 let questionBank;
 
@@ -56,7 +64,7 @@ const server = createServer(async (req, res) => {
     res.writeHead(200, {
       'Content-Type': type,
       'Content-Length': body.length,
-      'Cache-Control': 'no-cache',
+      'Cache-Control': file?.startsWith('slides/') ? 'max-age=86400' : 'no-cache',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Content-Security-Policy': [

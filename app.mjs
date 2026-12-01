@@ -1,8 +1,10 @@
 import {
-  BINS, availableUnit, binOf, gradeWritten, nextCheckIn, nextLearn, overrideAnswer,
-  readProgress, recordAnswer, saveCheckIn, unitTopicStats,
+  BINS, availableUnit, binOf, binFor, chapterStats, compareFlagged, gradeWritten, isSaved, isStarred,
+  missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, saveCheckIn,
+  toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
 import { openVideo } from './player.mjs';
+import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $all = selector => [...document.querySelectorAll(selector)];
@@ -16,16 +18,40 @@ const usersKey = 'biol2302-study-users-v1';
 const userStoreKey = id => legacyKey + ':user:' + id;
 let storeKey = null;
 let currentUser = null;
-const binLabels = { default:'Default', correct:'Correct', incorrect:'Incorrect' };
+const binLabels = { default:'Default', correct:'Correct', flagged:'Starred + Incorrect' };
+const CARD_BINS = new Set(['correct','flagged']);
+const imageModeKey = 'biol2302-study-image-mode';
+const IMAGE_MODES = [['off','No images'],['reveal','Reveal on tap'],['on','Images on']];
 const view = {
   mode:'browse', bin:'default', filter:'', search:'', learnUnit:'',
   learnFormat:'mixed', browseFormat:'mc', format:'mc', question:null, response:null,
-  choice:null, writing:'', checkIn:null,
+  choice:null, writing:'', checkIn:null, savedView:false, revealed:false,
 };
 let data;
 let byId;
 let units;
+let chapters;
 let progress;
+let imageMode = 'reveal';
+try {
+  const savedMode = localStorage.getItem(imageModeKey);
+  if (IMAGE_MODES.some(([key]) => key === savedMode)) imageMode = savedMode;
+} catch { /* keep the default */ }
+
+const chapterOf = q => chapters.get(q.chapterId ?? q.unitId);
+const lectureOrder = (a, b) => chapterOf(a).number - chapterOf(b).number
+  || (a.slides?.pages[0] ?? 0) - (b.slides?.pages[0] ?? 0) || a.number - b.number;
+const problemName = q => q.title.replace(/\s*\([^)]*\)\s*$/, '');
+const redMark = id => missesOf(progress, id) > 2;
+const missBadge = id => {
+  const n = missesOf(progress, id);
+  return n ? `<span class="miss-badge${n > 2 ? ' hot' : ''}" title="Answered wrong ${n} time${n === 1 ? '' : 's'}">✗${n}${n > 2 ? ' 🔴' : ''}</span>` : '';
+};
+const savedName = q => {
+  const c = chapterOf(q);
+  const n = missesOf(progress, q.id);
+  return `${c.name} – ${problemName(q)} – Ch ${c.number} – ✗${n}${n > 2 ? ' 🔴' : ''}`;
+};
 
 function save() {
   if (!storeKey) return;
@@ -38,14 +64,36 @@ function save() {
 
 function browseList() {
   const search = view.search.trim().toLowerCase();
-  return data.questions.filter(q => binOf(progress, q.id) === view.bin
-    && (!view.filter || q.unitId === view.filter)
+  const list = data.questions.filter(q => binFor(progress, q.id) === view.bin
+    && (!view.filter || q.chapterId === view.filter)
     && (!search || (q.id + ' ' + q.title + ' ' + q.multipleChoice.prompt + ' ' + q.freeResponse.prompt)
       .toLowerCase().includes(search)));
+  return list.sort(view.bin === 'flagged' ? (a, b) => compareFlagged(progress, a, b) : lectureOrder);
+}
+
+function openQuestionSlides(q, trigger) {
+  const c = chapterOf(q);
+  openSlides({
+    deck: q.slides.deck, slideCount: chapters.get(q.slides.deck).slideCount, chapterName: c.name,
+    title: `Ch ${c.number} · ${c.name} · ${problemName(q)}`, start: q.slides.pages[0], trigger,
+    savePages: q.slides.pages,
+    isSaved: () => isSaved(progress, q.id),
+    onSave: () => { toggleSaved(progress, q); save(); renderRail(); if (view.savedView) renderSaved(); },
+  });
+}
+
+function openSavedSlides(item, trigger) {
+  const q = byId.get(item.id);
+  const c = chapters.get(item.deck);
+  openSlides({
+    deck: item.deck, slideCount: c.slideCount, chapterName: c.name, title: q ? savedName(q) : c.name,
+    pages: item.pages, trigger,
+  });
 }
 
 function initQuestion(question) {
   view.question = question;
+  view.revealed = false;
   view.response = null;
   view.choice = null;
   view.writing = '';
@@ -62,13 +110,23 @@ function initQuestion(question) {
 function openBrowse(question = null) {
   view.mode = 'browse';
   view.checkIn = null;
-  if (question) view.bin = binOf(progress, question.id);
-  initQuestion(question ?? browseList()[0] ?? null);
+  view.savedView = false;
+  if (question) view.bin = binFor(progress, question.id);
+  // Correct and Starred + Incorrect open as a grid of notecards; Default opens the first question.
+  initQuestion(question ?? (CARD_BINS.has(view.bin) ? null : browseList()[0] ?? null));
+  render();
+}
+
+function openSaved() {
+  view.mode = 'browse';
+  view.savedView = true;
+  view.question = null;
   render();
 }
 
 function openLearn({ exclude = null, ahead = false } = {}) {
   view.mode = 'learn';
+  view.savedView = false;
   view.checkIn = nextCheckIn(data, progress);
   const question = view.checkIn ? null : nextLearn(data, progress, {
     exclude, ahead, unitId: view.learnUnit || null,
@@ -78,29 +136,60 @@ function openLearn({ exclude = null, ahead = false } = {}) {
 }
 
 function renderRail() {
-  const counts = { default:0, correct:0, incorrect:0 };
-  data.questions.forEach(q => counts[binOf(progress,q.id)]++);
+  const counts = { default:0, correct:0, flagged:0 };
+  data.questions.forEach(q => counts[binFor(progress,q.id)]++);
+  const inBins = view.mode === 'browse' && !view.savedView;
   $('#bin-buttons').innerHTML = BINS.map(bin => `
-    <button type="button" class="bin ${view.mode === 'browse' && view.bin === bin ? 'active' : ''}"
-      aria-pressed="${view.mode === 'browse' && view.bin === bin}" data-bin="${bin}">
+    <button type="button" class="bin ${inBins && view.bin === bin ? 'active' : ''}"
+      aria-pressed="${inBins && view.bin === bin}" data-bin="${bin}">
       <span>${binLabels[bin]}</span><span>${counts[bin]}</span>
-    </button>`).join('');
+    </button>`).join('') + `
+    <button type="button" class="bin saved-bin ${view.savedView ? 'active' : ''}" aria-pressed="${view.savedView}" id="open-saved">
+      <span>Saved slides</span><span>${progress.saved.length}</span>
+    </button>`;
   $all('[data-bin]').forEach(button => button.addEventListener('click', () => {
     view.bin = button.dataset.bin;
     openBrowse();
     $(`[data-bin="${view.bin}"]`)?.focus();
   }));
+  $('#open-saved').addEventListener('click', () => { openSaved(); $('#open-saved')?.focus(); });
+
+  $('#chapter-progress').innerHTML = data.chapters.map(c => {
+    const s = chapterStats(data, progress, c.id);
+    const pct = s.total ? Math.round(100 * s.answered / s.total) : 0;
+    return `<button type="button" class="chapter-row ${view.filter === c.id ? 'active' : ''}" data-chapter="${c.id}"
+        title="Show only Ch ${c.number} · ${esc(c.name)}">
+      <span class="chapter-name">Ch ${c.number} · ${esc(c.name)}</span>
+      <span class="chapter-score">${s.answered ? s.score + '%' : '—'}</span>
+      <span class="chapter-bar" aria-hidden="true"><span data-pct="${pct}"></span></span>
+      <span class="chapter-meta">${s.answered}/${s.total} answered · ${s.correct} correct · ${s.mastered} mastered</span>
+    </button>`;
+  }).join('');
+  $all('.chapter-bar [data-pct]').forEach(bar => { bar.style.width = bar.dataset.pct + '%'; });
+  $all('[data-chapter]').forEach(button => button.addEventListener('click', () => {
+    view.filter = view.filter === button.dataset.chapter ? '' : button.dataset.chapter;
+    $('#unit-filter').value = view.filter;
+    if (view.mode === 'learn') { view.learnUnit = view.filter; openLearn(); } else openBrowse();
+  }));
 
   const visible = browseList();
-  $('#list-status').textContent = visible.length + (visible.length === 1 ? ' question' : ' questions');
+  $('#list-status').textContent = visible.length + (visible.length === 1 ? ' question' : ' questions')
+    + (view.bin === 'flagged' ? ' · most-missed first' : ' · in lecture order');
   const list = $('#question-list');
   const scroll = list.scrollTop;
-  list.innerHTML = visible.map(q => `
-    <button type="button" data-card="${q.id}" class="${view.question?.id === q.id ? 'active' : ''}"
+  let lastChapter = null;
+  list.innerHTML = visible.map(q => {
+    const c = chapterOf(q);
+    const head = view.bin !== 'flagged' && c.id !== lastChapter
+      ? `<p class="list-chapter">Ch ${c.number} · ${esc(c.name)}</p>` : '';
+    lastChapter = c.id;
+    return `${head}<button type="button" data-card="${q.id}" class="${view.question?.id === q.id ? 'active' : ''}"
       ${view.question?.id === q.id ? 'aria-current="true"' : ''}>
-      <strong>${q.priority === 'HIGH' ? '★ ' : ''}${q.id}</strong>
+      <strong>${isStarred(progress,q.id) ? '<span class="star-mark" aria-label="Starred">★</span> ' : ''}${q.id}
+        ${missBadge(q.id)}</strong>
       <span>${esc(q.title)}</span>
-    </button>`).join('');
+    </button>`;
+  }).join('');
   list.scrollTop = scroll;
   list.querySelectorAll('[data-card]').forEach(button => {
     button.addEventListener('click', () => {
@@ -117,15 +206,21 @@ function renderSummary() {
   $('#learn-mode').setAttribute('aria-pressed',String(view.mode === 'learn'));
   const el = $('#summary');
   if (view.mode === 'browse') {
-    el.innerHTML = `<div class="summary"><p><strong>${binLabels[view.bin]} bin</strong> · ${browseList().length} available</p>
-      <p>${data.questions.length} questions in the study bank</p></div>`;
+    const scope = view.filter ? ` · Ch ${chapters.get(view.filter).number} · ${esc(chapters.get(view.filter).name)}` : '';
+    el.innerHTML = view.savedView
+      ? `<div class="summary"><p><strong>Saved slides</strong> · ${progress.saved.length} saved</p>
+          <p>Grouped by chapter</p></div>`
+      : `<div class="summary"><p><strong>${binLabels[view.bin]}</strong>${scope} · ${browseList().length} available</p>
+          <p>${data.questions.length} questions in the study bank</p></div>`;
     return;
   }
   const mastered = Object.values(progress.records).filter(r => r.mastered).length;
   const active = view.learnUnit || availableUnit(data, progress);
-  const firstPass = active ? data.questions.filter(q => q.unitId === active && progress.learned[q.id]).length : null;
+  const activeName = active && (chapters.get(active) ? `Ch ${chapters.get(active).number} · ${chapters.get(active).name}` : units.get(active)?.name);
+  const inActive = q => q.chapterId === active || q.unitId === active;
+  const firstPass = active ? data.questions.filter(q => inActive(q) && progress.learned[q.id]).length : null;
   const activeInfo = active
-    ? ` · ${esc(units.get(active).name)} first pass ${firstPass}/${units.get(active).questionCount}`
+    ? ` · ${esc(activeName)} first pass ${firstPass}/${data.questions.filter(inActive).length}`
     : '';
   const opts = (items, selected) => items.map(([id,name]) =>
     `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
@@ -133,12 +228,14 @@ function renderSummary() {
     <p><strong>${mastered} / ${data.questions.length} mastered</strong>${activeInfo}</p>
     <div class="learn-controls">
       <label class="visually-hidden" for="learn-unit">Learn unit</label>
-      <select id="learn-unit">${opts([['','All units'],...data.units.map(u => [u.id,u.name])],view.learnUnit)}</select>
+      <select id="learn-unit">${opts([['','All chapters'],...data.chapters.map(c => [c.id,`Ch ${c.number} · ${c.name}`])],view.learnUnit)}</select>
       <label class="visually-hidden" for="learn-format">Learn answer format</label>
       <select id="learn-format">${opts([['mixed','Mixed formats'],['mc','Multiple choice'],['fr','Free response']],view.learnFormat)}</select>
     </div></div>`;
   $('#learn-unit').addEventListener('change', event => {
     view.learnUnit = event.target.value;
+    view.filter = view.learnUnit;
+    $('#unit-filter').value = view.filter;
     openLearn();
     $('#learn-unit')?.focus();
   });
@@ -219,20 +316,141 @@ function timeLabel(seconds) {
   return seconds ? ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') : '';
 }
 
+const assetUrl = q => {
+  const asset = data.assets[q.image?.assetId];
+  return asset ? 'data:' + asset.mimeType + ';base64,' + asset.data : null;
+};
+
+const giveawayIcon = q => q.imageGivesAway
+  ? '<span class="giveaway" title="This picture shows the answer" aria-label="This picture shows the answer">👁 shows answer</span>' : '';
+
+function slideRefButton(q, id = 'slide-ref') {
+  const c = chapterOf(q);
+  const pages = q.slides.pages;
+  const label = (pages.length > 1 ? 'Slides ' + pages.join(', ') : 'Slide ' + pages[0]) + ` · Ch ${c.number} ${c.name}`;
+  return `<button type="button" class="slide-ref" id="${id}" title="Open the lecture slide in the slide viewer">
+    <span class="slide-ref-icon" aria-hidden="true"></span>Reference: ${esc(label)}</button>`;
+}
+
+function imageModeMarkup() {
+  return `<div class="image-mode" role="group" aria-label="Slide pictures">
+    <span class="image-mode-label">Pictures</span>
+    ${IMAGE_MODES.map(([key,label]) => `<button type="button" data-image-mode="${key}"
+      class="${imageMode === key ? 'active' : ''}" aria-pressed="${imageMode === key}">${label}</button>`).join('')}
+  </div>`;
+}
+
 function figureMarkup(q) {
-  const asset = data.assets[q.image.assetId];
-  if (!asset) return '';
-  const url = 'data:' + asset.mimeType + ';base64,' + asset.data;
-  return `<figure class="visual">
+  const url = assetUrl(q);
+  if (!url) return '';
+  const answered = Boolean(view.response);
+  if (imageMode === 'off') {
+    return `<figure class="visual hidden-figure"><div class="figure-placeholder">
+      <p>Pictures are off.</p>${giveawayIcon(q)}</div></figure>`;
+  }
+  const show = imageMode === 'on' || view.revealed || answered;
+  if (!show) {
+    return `<figure class="visual hidden-figure"><div class="figure-placeholder">
+      <button type="button" class="button" id="reveal-image">Reveal image</button>
+      ${giveawayIcon(q)}
+      <p class="muted">Shown automatically after you answer.</p></div></figure>`;
+  }
+  return `<figure class="visual reveal-in">
     <div class="figure-frame"><button type="button" id="figure-preview" aria-label="Enlarge lecture figure">
       <img src="${url}" alt="${esc(q.image.alt)}" decoding="async">
     </button></div>
-    <figcaption>${esc(q.image.caption)}</figcaption>
+    <figcaption>${giveawayIcon(q)} ${esc(q.image.caption)}</figcaption>
     <dialog id="figure-dialog" class="preview-dialog" aria-label="Enlarged course figure">
       <form method="dialog" class="row"><button type="submit" class="button">Close figure</button></form>
       <img alt="${esc(q.image.alt)}">
     </dialog>
   </figure>`;
+}
+
+function cardThumb(q) {
+  const url = assetUrl(q);
+  if (url && imageMode !== 'off') return `<img src="${url}" alt="" loading="lazy" decoding="async">`;
+  return `<img src="${slideUrl(q.slides.deck, q.slides.pages[0])}" alt="" loading="lazy" decoding="async">`;
+}
+
+// Notecards for the Correct and Starred + Incorrect bins.
+function renderCards() {
+  const list = browseList();
+  const empty = !list.length;
+  $('#surface').innerHTML = `
+    <section class="cards-view" aria-labelledby="question-heading">
+      <h2 class="cards-title" id="question-heading" tabindex="-1">${binLabels[view.bin]}
+        <span class="muted">· ${list.length} card${list.length === 1 ? '' : 's'}${view.bin === 'flagged' ? ' · most-missed first' : ''}</span></h2>
+      ${empty ? `<div class="sheet notice"><p>${view.bin === 'flagged'
+        ? 'Star a question or miss one and it will show up here.'
+        : 'Questions you answer correctly show up here.'}</p></div>` : ''}
+      <div class="card-grid">
+        ${list.map((q, i) => {
+          const c = chapterOf(q);
+          const wrong = binOf(progress, q.id) === 'incorrect';
+          return `<button type="button" class="notecard${redMark(q.id) ? ' hot' : ''}" data-open="${q.id}" data-i="${Math.min(i, 20)}">
+            <span class="notecard-img">${cardThumb(q)}</span>
+            <span class="notecard-body">
+              <span class="notecard-tags">
+                <span class="tag">Ch ${c.number} · ${esc(c.name)}</span>
+                ${isStarred(progress, q.id) ? '<span class="tag star">★ Starred</span>' : ''}
+                ${wrong ? '<span class="tag wrong">Incorrect</span>' : ''}
+                ${missBadge(q.id)}
+              </span>
+              <strong>${esc(q.title)}</strong>
+              <small>${q.id}</small>
+            </span>
+          </button>`;
+        }).join('')}
+      </div>
+    </section>`;
+  $all('[data-open]').forEach(card => card.style.setProperty('--i', card.dataset.i));
+  $all('[data-open]').forEach(button => button.addEventListener('click', () => {
+    openBrowse(byId.get(button.dataset.open));
+    $('#question-heading')?.focus();
+  }));
+}
+
+function renderSaved() {
+  const groups = data.chapters.map(c => ({
+    c, items: progress.saved.filter(item => item.deck === c.id)
+      .map(item => ({ item, q: byId.get(item.id) })).filter(x => x.q)
+      .sort((a, b) => missesOf(progress, b.q.id) - missesOf(progress, a.q.id) || a.q.number - b.q.number),
+  })).filter(g => g.items.length);
+  $('#surface').innerHTML = `
+    <section class="saved-view">
+      <h2 class="cards-title" id="question-heading" tabindex="-1">Saved slides</h2>
+      ${groups.length ? '' : `<div class="sheet notice"><p>Nothing saved yet. Open a question’s reference slide and press
+        <strong>☆ Save</strong> to keep just the slides for that question here.</p></div>`}
+      ${groups.map(({ c, items }) => `
+        <section class="saved-group">
+          <h3><span class="tag">Ch ${c.number}</span> ${esc(c.name)} <span class="muted">· ${items.length}</span></h3>
+          <ul class="saved-list">
+            ${items.map(({ item, q }) => `<li class="saved-item${redMark(q.id) ? ' hot' : ''}">
+              <button type="button" class="saved-open" data-saved="${q.id}">
+                <img src="${slideUrl(item.deck, item.pages[0])}" alt="" loading="lazy">
+                <span><strong>${esc(savedName(q))}</strong>
+                <small>Slide${item.pages.length > 1 ? 's' : ''} ${item.pages.join(', ')} · ${q.id}</small></span>
+              </button>
+              <button type="button" class="button subtle saved-question" data-question="${q.id}">Question</button>
+              <button type="button" class="button subtle saved-remove" data-remove="${q.id}" aria-label="Remove ${esc(savedName(q))} from Saved">Remove</button>
+            </li>`).join('')}
+          </ul>
+        </section>`).join('')}
+    </section>`;
+  $all('[data-saved]').forEach(button => button.addEventListener('click', () => {
+    openSavedSlides(progress.saved.find(item => item.id === button.dataset.saved), button);
+  }));
+  $all('[data-question]').forEach(button => button.addEventListener('click', () => {
+    openBrowse(byId.get(button.dataset.question));
+    $('#question-heading')?.focus();
+  }));
+  $all('[data-remove]').forEach(button => button.addEventListener('click', () => {
+    toggleSaved(progress, byId.get(button.dataset.remove));
+    save();
+    render();
+    refreshSlides();
+  }));
 }
 
 function answerMarkup(q) {
@@ -271,7 +489,7 @@ function feedbackMarkup(q) {
     <p>${esc(q.explanation)}</p>
     <details><summary>Concept, common pitfall, and source</summary>
       <p>${esc(q.concept)}</p><p><strong>Common pitfall</strong> · ${esc(q.commonPitfall)}</p>
-      <p class="muted">${esc(q.source.locator)}${q.source.pages.length ? ' · Source PDF p. ' + q.source.pages.join(', ') : ''}</p>
+      <p class="muted">${slideRefButton(q, 'slide-ref-2')} ${esc(q.source.locator)}</p>
     </details>
     ${view.mode === 'learn' && correct === false && view.format === 'fr' ? `
       <details><summary>Retype the model answer</summary>
@@ -285,10 +503,9 @@ function feedbackMarkup(q) {
 
 function browseNeighbors(q) {
   const list = browseList();
-  return {
-    previous: list.findLast(item => item.number < q.number),
-    next: list.find(item => item.number > q.number) ?? list.find(item => item.id !== q.id),
-  };
+  const at = list.findIndex(item => item.id === q.id);
+  if (at < 0) return { previous: null, next: list[0] ?? null };
+  return { previous: list[at - 1] ?? null, next: list[at + 1] ?? null };
 }
 
 function renderQuestion(q) {
@@ -298,16 +515,27 @@ function renderQuestion(q) {
   const nextText = fromLearn ? 'Next review' : 'Next question';
   const format = view.format === 'fr' ? q.freeResponse : q.multipleChoice;
   const videoMarkup = q.video ? `<button type="button" class="video-trigger" id="watch-video"
-    title="${esc(q.video.title)}"><span class="pip-icon" aria-hidden="true"></span>
-    Picture-in-Picture${timeLabel(q.video.startSeconds)}</button>`
-    : '<span class="muted">no verified video found</span>';
+    title="${esc(q.video.title)} — ${esc(q.video.channel)}"><span class="pip-icon" aria-hidden="true"></span>
+    Watch video${timeLabel(q.video.startSeconds)}</button>`
+    : '<span class="muted">Video coming soon</span>';
+  const c = chapterOf(q);
+  const starred = isStarred(progress, q.id);
+  const backToCards = !fromLearn && CARD_BINS.has(view.bin)
+    ? `<button type="button" class="button subtle back-cards" id="back-cards">← ${binLabels[view.bin]} cards</button>` : '';
   $('#surface').innerHTML = `
     <article class="sheet">
+      ${backToCards}
       <div class="eyebrow">
-        <span>${esc(units.get(q.unitId).name)} · ${q.priority === 'HIGH' ? '★ High priority · ' : ''}${q.id}</span>
+        <span>Ch ${c.number} · ${esc(c.name)} · ${q.priority === 'HIGH' ? 'High priority · ' : ''}${q.id} ${missBadge(q.id)}</span>
         <span class="card-index">Question ${q.number} of ${data.questions.length}</span>
       </div>
-      <h2 tabindex="-1" id="question-heading">${esc(q.title)}</h2>
+      <div class="title-row">
+        <h2 tabindex="-1" id="question-heading">${esc(q.title)}</h2>
+        <button type="button" class="star-toggle ${starred ? 'on' : ''}" id="star-toggle" aria-pressed="${starred}"
+          title="${starred ? 'Unstar (moves out of Starred + Incorrect unless it was answered wrong)' : 'Star this question (adds it to Starred + Incorrect)'}">
+          <span aria-hidden="true">${starred ? '★' : '☆'}</span> ${starred ? 'Starred' : 'Star'}</button>
+      </div>
+      ${q.image.assetId ? imageModeMarkup() : ''}
       <div class="question-grid ${q.image.assetId ? '' : 'no-image'}">
         ${figureMarkup(q)}
         <div class="answer-pane">
@@ -317,7 +545,7 @@ function renderQuestion(q) {
                 aria-pressed="${view.format === key}" ${view.response ? 'disabled' : ''}>${label}</button>`).join('')}
           </div>
           <p class="prompt">${esc(format.prompt)}</p>
-          <p class="video-line">${videoMarkup}</p>
+          <p class="video-line">${videoMarkup}${slideRefButton(q)}</p>
           ${q.figureCue ? `<details class="hint"><summary>Figure hint</summary><p>${esc(q.figureCue)}</p></details>` : ''}
           ${!q.image.assetId ? `<p class="muted">${esc(q.image.caption)}</p>` : ''}
           <form id="answer-form">
@@ -331,7 +559,7 @@ function renderQuestion(q) {
         </div>
       </div>
       <div class="question-footer">
-        ${fromLearn ? '<span class="muted">Missed questions come back sooner.</span>'
+        ${fromLearn ? '<span class="muted">Missed questions come back a few cards later until you get them right.</span>'
           : `<button type="button" class="button" id="previous-question" ${neighbors.previous ? '' : 'disabled'}>Previous</button>`}
         <button type="button" class="button" id="next-question"
           ${pending || (fromLearn ? !view.response : !neighbors.next) ? 'disabled' : ''}>${nextText} →</button>
@@ -344,6 +572,22 @@ function renderQuestion(q) {
     dialog.showModal();
   });
   $('#watch-video')?.addEventListener('click',event => openVideo(q.video,event.currentTarget));
+  $all('.slide-ref').forEach(button => button.addEventListener('click',event => openQuestionSlides(q,event.currentTarget)));
+  $('#back-cards')?.addEventListener('click',() => { openBrowse(); $('#question-heading')?.focus(); });
+  $('#reveal-image')?.addEventListener('click',() => { view.revealed = true; renderQuestion(q); $('#figure-preview')?.focus(); });
+  $all('[data-image-mode]').forEach(button => button.addEventListener('click',() => {
+    imageMode = button.dataset.imageMode;
+    try { localStorage.setItem(imageModeKey, imageMode); } catch { /* setting only lasts this visit */ }
+    renderQuestion(q);
+    $(`[data-image-mode="${imageMode}"]`)?.focus();
+  }));
+  $('#star-toggle').addEventListener('click',() => {
+    toggleStar(progress,q.id);
+    save();
+    renderRail();
+    renderQuestion(q);
+    $('#star-toggle')?.focus();
+  });
   $all('[data-format]').forEach(button => button.addEventListener('click',() => {
     view.format = button.dataset.format;
     if (!fromLearn) view.browseFormat = view.format;
@@ -411,8 +655,10 @@ function renderQuestion(q) {
 function render() {
   renderRail();
   renderSummary();
-  if (view.checkIn) renderCheckIn(view.checkIn);
+  if (view.savedView) renderSaved();
+  else if (view.checkIn) renderCheckIn(view.checkIn);
   else if (view.question) renderQuestion(view.question);
+  else if (view.mode === 'browse' && CARD_BINS.has(view.bin)) renderCards();
   else renderEmpty();
 }
 
@@ -465,7 +711,13 @@ function useUser(user) {
   currentUser = user;
   storeKey = userStoreKey(user.id);
   try {
-    progress = readProgress(localStorage.getItem(storeKey));
+    const raw = localStorage.getItem(storeKey);
+    progress = readProgress(raw);
+    // Never silently overwrite saved progress: if an old copy exists but could not be read,
+    // keep a backup of it before this session starts saving.
+    if (raw && progress.turn === 0 && !Object.keys(progress.records).length && raw.length > 120) {
+      try { localStorage.setItem(storeKey + ':backup:' + Date.now(), raw); } catch { /* no room for a backup */ }
+    }
   } catch {
     progress = readProgress(null);
     $('#storage-warning').hidden = false;
@@ -550,6 +802,8 @@ async function start() {
   if (data.schemaVersion !== 1 || !data.questions.length) throw new Error('Invalid question data.');
   byId = new Map(data.questions.map(q => [q.id,q]));
   units = new Map(data.units.map(u => [u.id,u]));
+  chapters = new Map(data.chapters.map(c => [c.id,c]));
+  if (window.matchMedia('(max-width: 650px)').matches) $('#chapter-panel').open = false;
   $('.top-inner').insertAdjacentHTML('beforeend', `<div class="who-now" id="who-now" hidden>
     <span class="who-label">Studying as <strong id="who-name"></strong></span>
     <button type="button" id="switch-user">Switch user</button></div>`);
@@ -563,10 +817,10 @@ async function start() {
     openBrowse();
   });
   $('#unit-filter').insertAdjacentHTML('beforeend',
-    data.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join(''));
+    data.chapters.map(c => `<option value="${c.id}">Ch ${c.number} · ${esc(c.name)}</option>`).join(''));
   $('#unit-filter').addEventListener('change',event => {
     view.filter = event.target.value;
-    openBrowse();
+    if (view.mode === 'learn') { view.learnUnit = view.filter; openLearn(); } else openBrowse();
   });
   $('#search-box').addEventListener('input',event => {
     view.search = event.target.value;

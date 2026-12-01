@@ -18,12 +18,14 @@ files = (
     "youtube.mjs",
     "video.html",
     "video.mjs",
+    "slides.mjs",
     "BIOL2302_Questions.json.gz",
 )
 archive = io.BytesIO()
 with ZipFile(archive, "w") as payload:
+    files = files + tuple(sorted(str(p.relative_to(root)).replace("\\", "/") for p in (root / "slides").rglob("*.webp")))
     for name in files:
-        compression = ZIP_STORED if name.endswith(".gz") else ZIP_DEFLATED
+        compression = ZIP_STORED if name.endswith((".gz", ".webp")) else ZIP_DEFLATED
         payload.writestr(ZipInfo(name), (root / name).read_bytes(), compress_type=compression)
 
 encoded = base64.b64encode(archive.getvalue())
