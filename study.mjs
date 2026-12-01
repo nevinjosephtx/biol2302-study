@@ -208,6 +208,21 @@ export function nextLearn(data, progress, { unitId = null, exclude = null, ahead
 }
 
 // Score/progress for one chapter (lecture deck).
+// Derive mastery from the existing answer record so older saves need no migration.
+export function masteryLevel(record) {
+  if (!record) return 'new';
+  if (record.mastered) return 'mastered';
+  return record.streak >= 2 ? 'familiar' : 'learning';
+}
+
+export function levelCounts(progress, questions) {
+  const counts = { new: 0, learning: 0, familiar: 0, mastered: 0 };
+  for (const question of questions) {
+    counts[masteryLevel(progress.records[question.id])]++;
+  }
+  return counts;
+}
+
 export function chapterStats(data, progress, chapterId) {
   const qs = data.questions.filter(q => (q.chapterId ?? q.unitId) === chapterId);
   let answered = 0, correct = 0, mastered = 0, misses = 0;
