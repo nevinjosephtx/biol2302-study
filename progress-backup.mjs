@@ -41,3 +41,19 @@ export function parseBackupProgress(text) {
   }
   return progress;
 }
+
+export function saveRestoredProfile(storage, usersKey, progressKey, user, progress) {
+  const users = JSON.parse(storage.getItem(usersKey) ?? '[]');
+  if (!Array.isArray(users) || users.some(existing =>
+    existing.id === user.id || existing.name.toLowerCase() === user.name.toLowerCase()
+  ) || storage.getItem(progressKey) !== null) {
+    throw new Error('Choose a new profile name before restoring.');
+  }
+  storage.setItem(progressKey, JSON.stringify(progress));
+  try {
+    storage.setItem(usersKey, JSON.stringify([...users, user]));
+  } catch (error) {
+    storage.removeItem(progressKey);
+    throw error;
+  }
+}
