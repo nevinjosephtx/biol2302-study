@@ -4,8 +4,7 @@ A local study app for the Immune, Respiratory, Urinary, Digestive, and Reproduct
 
 ## Start on Windows
 
-1. Download and extract the ZIP.
-2. Open the extracted folder and double-click **Start Study App.cmd**.
+Download the ZIP, open its folder in Windows File Explorer, and double-click **Start Study App.cmd**. The launcher includes the whole app and can run directly from the ZIP or on its own.
 
 The launcher opens [http://127.0.0.1:4173](http://127.0.0.1:4173), using Chrome when installed. Keep the launcher window open while studying, and close it when finished. The launcher uses Windows PowerShell, so it requires no additional packages or administrator setup.
 
@@ -57,4 +56,4 @@ npm.cmd start
 npm.cmd test
 ```
 
-The launcher serves the question bank from `BIOL2302_Questions.json.gz`. Its decompressed contents contain the units, concepts, questions, verified video references, and image catalog.
+The Windows launcher includes the runtime files and question bank. After changing them, use `python build-launcher.py` to refresh the launcher. The question bank is also available as `BIOL2302_Questions.json.gz` for the Node version.
