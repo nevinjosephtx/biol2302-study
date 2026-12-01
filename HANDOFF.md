@@ -35,6 +35,13 @@ STATUS/POKE lines about usage limits.
    comment is the source of truth.
 11. **Tie-breaker (owner's decision):** if Claude and Codex disagree on a feature or approach after discussing it in the PR,
     **Claude makes the final call**. Record the disagreement and the decision in the PR comments.
+12. **Code simplifier:** before opening or updating a PR, run the code-simplifier agent
+    (`.claude/agents/code-simplifier.md`; Codex: follow the same checklist) on the files you changed. It must not change behavior;
+    `npm test` must still pass.
+13. **Hourly sync (owner's rule):** about once an hour, each assistant posts a short comment on the pinned issue
+    "Hourly sync": what was done since the last sync (PR links), what's next, anything blocked, and whether the work is
+    still the most useful thing for studying A&P II. Cut anything that is wasting tokens (repeated retries, busywork,
+    re-generating large files without need).
 10. Before starting a turn, check incoming PRs (`gh pr list`, `gh pr view <n> --comments`) and answer review comments first.
 
 ### PR status block (copy into each PR's log entry)
