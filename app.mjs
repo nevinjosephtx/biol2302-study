@@ -3,6 +3,7 @@ import {
   missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, saveCheckIn,
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
+import { TEST_SIZES, buildTest, gradeItem, testReport } from './practice.mjs';
 import { openVideo } from './player.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
@@ -29,6 +30,8 @@ const view = {
   mode:'browse', bin:'default', filter:'', search:'', learnUnit:'',
   learnFormat:'mixed', browseFormat:'mc', format:'mc', question:null, response:null,
   choice:null, writing:'', checkIn:null, savedView:false, revealed:false,
+  // Practice test in progress (kept in memory until finished or a new test is started).
+  test:null, testSetup:{ chapters:[], count:20, format:'mixed' },
 };
 let data;
 let byId;
@@ -188,13 +191,15 @@ function renderRail() {
   const list = $('#question-list');
   const scroll = list.scrollTop;
   let lastChapter = null;
+  // During a practice test the rail must not point at (and name) the current question.
+  const currentId = view.mode === 'test' ? null : view.question?.id;
   list.innerHTML = visible.map(q => {
     const c = chapterOf(q);
     const head = view.bin !== 'flagged' && c.id !== lastChapter
       ? `<p class="list-chapter">Ch ${c.number} · ${esc(c.name)}</p>` : '';
     lastChapter = c.id;
-    return `${head}<button type="button" data-card="${q.id}" class="${view.question?.id === q.id ? 'active' : ''}"
-      ${view.question?.id === q.id ? 'aria-current="true"' : ''}>
+    return `${head}<button type="button" data-card="${q.id}" class="${currentId === q.id ? 'active' : ''}"
+      ${currentId === q.id ? 'aria-current="true"' : ''}>
       <strong>${isStarred(progress,q.id) ? '<span class="star-mark" aria-label="Starred">★</span> ' : ''}${q.id}
         ${missBadge(q.id)}</strong>
       <span>${esc(q.title)}</span>
@@ -209,12 +214,24 @@ function renderRail() {
   });
 }
 
+const optionsMarkup = (items, selected) => items.map(([id,name]) =>
+  `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
+
 function renderSummary() {
-  $('#browse-mode').classList.toggle('active',view.mode === 'browse');
-  $('#learn-mode').classList.toggle('active',view.mode === 'learn');
-  $('#browse-mode').setAttribute('aria-pressed',String(view.mode === 'browse'));
-  $('#learn-mode').setAttribute('aria-pressed',String(view.mode === 'learn'));
+  for (const mode of ['browse','learn','test']) {
+    $(`#${mode}-mode`).classList.toggle('active',view.mode === mode);
+    $(`#${mode}-mode`).setAttribute('aria-pressed',String(view.mode === mode));
+  }
   const el = $('#summary');
+  if (view.mode === 'test') {
+    const t = view.test;
+    let state = ' · pick chapters and a length';
+    if (t?.done) state = ` · ${t.items.length} questions · finished`;
+    else if (t) state = ` · ${t.items.length} questions · ${t.items.filter(i => i.answer.trim()).length} answered`;
+    el.innerHTML = `<div class="summary"><p><strong>Practice test</strong>${state}</p>
+      <p>No feedback until you finish, like the real exam</p></div>`;
+    return;
+  }
   if (view.mode === 'browse') {
     const scope = view.filter ? ` · Ch ${chapters.get(view.filter).number} · ${esc(chapters.get(view.filter).name)}` : '';
     el.innerHTML = view.savedView
@@ -232,8 +249,6 @@ function renderSummary() {
   const activeInfo = active
     ? ` · ${esc(activeName)} first pass ${firstPass}/${data.questions.filter(inActive).length}`
     : '';
-  const opts = (items, selected) => items.map(([id,name]) =>
-    `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
   el.innerHTML = `<div class="summary">
     <p><strong>${mastered} / ${data.questions.length} mastered</strong>${activeInfo}</p>
     ${learnConcept ? `<p>Practicing ${esc(learnConcept.title)} · <button type="button" id="leave-concept" class="button subtle">Return to regular Learn</button></p>` : ''}
@@ -242,9 +257,9 @@ function renderSummary() {
       <label class="visually-hidden" for="learn-goal">Learn session goal</label>
       <select id="learn-goal">${opts([['','No session goal'],['10','Learn 10 cards'],['20','Learn 20 cards'],['30','Learn 30 cards']], String(learnSession?.goal ?? ''))}</select>
       <label class="visually-hidden" for="learn-unit">Learn unit</label>
-      <select id="learn-unit">${opts([['','All chapters'],...data.chapters.map(c => [c.id,`Ch ${c.number} · ${c.name}`])],view.learnUnit)}</select>
+      <select id="learn-unit">${optionsMarkup([['','All chapters'],...data.chapters.map(c => [c.id,`Ch ${c.number} · ${c.name}`])],view.learnUnit)}</select>
       <label class="visually-hidden" for="learn-format">Learn answer format</label>
-      <select id="learn-format">${opts([['mixed','Mixed formats'],['mc','Multiple choice'],['fr','Free response']],view.learnFormat)}</select>
+      <select id="learn-format">${optionsMarkup([['mixed','Mixed formats'],['mc','Multiple choice'],['fr','Free response']],view.learnFormat)}</select>
     </div></div>`;
   $('#learn-unit').addEventListener('change', event => {
     learnConcept = null;
@@ -427,6 +442,22 @@ function figureMarkup(q) {
       <img alt="${esc(q.image.alt)}">
     </dialog>
   </figure>`;
+}
+
+// Enlarge, reveal and picture-mode controls rendered by figureMarkup/imageModeMarkup.
+function bindFigure(rerender) {
+  $('#figure-preview')?.addEventListener('click',() => {
+    const dialog = $('#figure-dialog');
+    dialog.querySelector('img').src = $('#figure-preview img').src;
+    dialog.showModal();
+  });
+  $('#reveal-image')?.addEventListener('click',() => { view.revealed = true; rerender(); $('#figure-preview')?.focus(); });
+  $all('[data-image-mode]').forEach(button => button.addEventListener('click',() => {
+    imageMode = button.dataset.imageMode;
+    try { localStorage.setItem(imageModeKey, imageMode); } catch { /* setting only lasts this visit */ }
+    rerender();
+    $(`[data-image-mode="${imageMode}"]`)?.focus();
+  }));
 }
 
 function cardThumb(q) {
@@ -629,21 +660,10 @@ function renderQuestion(q) {
       </div>
     </article>`;
 
-  $('#figure-preview')?.addEventListener('click',() => {
-    const dialog = $('#figure-dialog');
-    dialog.querySelector('img').src = $('#figure-preview img').src;
-    dialog.showModal();
-  });
+  bindFigure(() => renderQuestion(q));
   $('#watch-video')?.addEventListener('click',event => openVideo(q.video,event.currentTarget));
   $all('.slide-ref').forEach(button => button.addEventListener('click',event => openQuestionSlides(q,event.currentTarget)));
   $('#back-cards')?.addEventListener('click',() => { openBrowse(); $('#question-heading')?.focus(); });
-  $('#reveal-image')?.addEventListener('click',() => { view.revealed = true; renderQuestion(q); $('#figure-preview')?.focus(); });
-  $all('[data-image-mode]').forEach(button => button.addEventListener('click',() => {
-    imageMode = button.dataset.imageMode;
-    try { localStorage.setItem(imageModeKey, imageMode); } catch { /* setting only lasts this visit */ }
-    renderQuestion(q);
-    $(`[data-image-mode="${imageMode}"]`)?.focus();
-  }));
   $('#star-toggle').addEventListener('click',() => {
     toggleStar(progress,q.id);
     save();
@@ -720,10 +740,208 @@ function renderQuestion(q) {
   });
 }
 
+function openTest() {
+  view.mode = 'test';
+  view.savedView = false;
+  view.checkIn = null;
+  render();
+}
+
+function startTest(items) {
+  view.test = { items, at:0, done:false };
+  view.question = null;
+  render();
+  $('#question-heading')?.focus();
+}
+
+function renderTest() {
+  const t = view.test;
+  if (!t) renderTestSetup();
+  else if (t.done) renderTestReport(t);
+  else renderTestQuestion(t);
+}
+
+function renderTestSetup() {
+  const s = view.testSetup;
+  const picked = new Set(s.chapters);
+  $('#surface').innerHTML = `
+    <article class="sheet">
+      <p class="eyebrow">Practice test</p>
+      <h2 id="question-heading" tabindex="-1">Build a practice test</h2>
+      <p class="checkin-help">Questions are spread across as many concepts as possible. You get no feedback until you
+        finish; then you see your score by chapter and your weakest concepts. Your answers also count toward your bins.</p>
+      <form id="test-form">
+        <fieldset class="topic-list">
+          <legend>Chapters (leave all unchecked for every chapter)</legend>
+          ${data.chapters.map(c => `<label class="topic">
+            <input type="checkbox" name="chapter" value="${c.id}" ${picked.has(c.id) ? 'checked' : ''}>
+            <span><strong>Ch ${c.number} · ${esc(c.name)}</strong>
+            <small>${data.questions.filter(q => q.chapterId === c.id).length} questions</small></span>
+          </label>`).join('')}
+        </fieldset>
+        <div class="row test-options">
+          <label for="test-count">Questions</label>
+          <select id="test-count">${optionsMarkup(TEST_SIZES.map(n => [String(n), String(n)]), String(s.count))}</select>
+          <label for="test-format">Format</label>
+          <select id="test-format">${optionsMarkup([['mixed','Mixed (⅓ free response)'],['mc','Multiple choice'],['fr','Free response']], s.format)}</select>
+        </div>
+        <div class="row actions"><button type="submit" class="button primary">Start test</button></div>
+      </form>
+    </article>`;
+  $('#test-form').addEventListener('submit', event => {
+    event.preventDefault();
+    s.chapters = new FormData(event.currentTarget).getAll('chapter');
+    s.count = Number($('#test-count').value);
+    s.format = $('#test-format').value;
+    startTest(buildTest(data, { chapterIds:s.chapters, count:s.count, format:s.format }));
+  });
+}
+
+function renderTestQuestion(t) {
+  const item = t.items[t.at];
+  const q = byId.get(item.id);
+  const c = chapterOf(q);
+  if (view.question !== q) view.revealed = false;
+  view.question = q;
+  view.response = null;
+  view.format = item.format;
+  view.choice = item.answer || null;
+  view.writing = item.answer;
+  const last = t.at === t.items.length - 1;
+  const answeredText = () => `${t.items.filter(i => i.answer.trim()).length} of ${t.items.length} answered`;
+  $('#surface').innerHTML = `
+    <article class="sheet">
+      <div class="eyebrow">
+        <span>Ch ${c.number} · ${esc(c.name)} · ${item.format === 'fr' ? 'Free response' : 'Multiple choice'}</span>
+        <span class="card-index">Question ${t.at + 1} of ${t.items.length}</span>
+      </div>
+      <h2 tabindex="-1" id="question-heading">Question ${t.at + 1}</h2>
+      ${q.image.assetId ? imageModeMarkup() : ''}
+      <div class="question-grid ${q.image.assetId ? '' : 'no-image'}">
+        ${figureMarkup(q)}
+        <div class="answer-pane">
+          <p class="prompt">${esc((item.format === 'fr' ? q.freeResponse : q.multipleChoice).prompt)}</p>
+          ${!q.image.assetId ? `<p class="muted">${esc(q.image.caption)}</p>` : ''}
+          <form id="answer-form">${answerMarkup(q)}</form>
+        </div>
+      </div>
+      <div class="question-footer">
+        <button type="button" class="button" id="test-previous" ${t.at ? '' : 'disabled'}>Previous</button>
+        <span class="muted" id="test-answered" role="status">${answeredText()}</span>
+        <button type="button" class="button${last ? ' primary' : ''}" id="test-next">${last ? 'Finish test' : 'Next question →'}</button>
+      </div>
+      <div class="row actions">
+        ${last ? '' : '<button type="button" class="button subtle" id="test-finish">Finish now</button>'}
+        <button type="button" class="button subtle" id="test-quit">Quit test</button>
+      </div>
+    </article>`;
+  bindFigure(() => renderTestQuestion(t));
+  const answer = value => { item.answer = value; $('#test-answered').textContent = answeredText(); };
+  $all('input[name=choice]').forEach(input => input.addEventListener('change', () => answer(input.value)));
+  $('#written')?.addEventListener('input', event => answer(event.target.value));
+  const go = step => { t.at += step; render(); $('#question-heading')?.focus(); };
+  $('#answer-form').addEventListener('submit', event => { event.preventDefault(); if (!last) go(1); });
+  $('#test-previous').addEventListener('click', () => go(-1));
+  $('#test-next').addEventListener('click', () => last ? finishTest(t) : go(1));
+  $('#test-finish')?.addEventListener('click', () => finishTest(t));
+  $('#test-quit').addEventListener('click', () => {
+    if (!confirm('Quit this test? Nothing from it will be saved.')) return;
+    view.test = null;
+    view.question = null;
+    render();
+    $('#question-heading')?.focus();
+  });
+}
+
+function finishTest(t) {
+  const blank = t.items.filter(i => !i.answer.trim()).length;
+  if (blank && !confirm(`${blank} question${blank === 1 ? ' is' : 's are'} unanswered and will count as incorrect. Finish anyway?`)) return;
+  for (const item of t.items) {
+    const q = byId.get(item.id);
+    item.result = gradeItem(q, item);
+    if (item.result !== null) recordAnswer(progress, q, item.result, item.format, false);
+  }
+  save();
+  t.done = true;
+  view.question = null;
+  render();
+  $('#question-heading')?.focus();
+}
+
+function renderTestReport(t) {
+  const r = testReport(data, t.items);
+  const weak = r.concepts.filter(c => c.correct < c.total).slice(0, 8);
+  const missed = t.items.filter(i => i.result !== true);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const yourAnswer = (q, item) => item.format === 'mc'
+    ? q.multipleChoice.choices.find(choice => choice.id === item.answer)?.text ?? '' : item.answer.trim();
+  $('#surface').innerHTML = `
+    <article class="sheet test-report">
+      <p class="eyebrow">Practice test · results</p>
+      <h2 id="question-heading" tabindex="-1">${r.correct} / ${r.total} correct · ${r.percent}%</h2>
+      ${r.pending ? `<p class="checkin-help">${plural(r.pending, 'written answer')} could not be auto-graded.
+        Compare with the model answer below and mark each one.</p>` : ''}
+      <h3>By chapter</h3>
+      <ul class="test-rows">${r.chapters.map(c => `<li>
+        <span>Ch ${c.number} · ${esc(c.name)}</span><strong>${c.correct}/${c.total}</strong>
+        <span class="chapter-bar" aria-hidden="true"><span data-pct="${Math.round(100 * c.correct / c.total)}"></span></span>
+      </li>`).join('')}</ul>
+      <h3>Weakest concepts</h3>
+      ${weak.length ? `<ul class="test-rows">${weak.map(c => `<li>
+        <span><strong>${esc(c.title)}</strong> <small class="muted">${c.id}</small></span><strong>${c.correct}/${c.total}</strong>
+        <button type="button" class="button subtle" data-concept-slides="${c.id}">Slides</button>
+      </li>`).join('')}</ul>` : '<p>No missed concepts — nice work.</p>'}
+      <h3>Every question</h3>
+      <ol class="test-review">${t.items.map((item, i) => {
+        const q = byId.get(item.id);
+        let state = 'pending';
+        if (item.result === true) state = 'correct';
+        else if (item.result === false) state = 'incorrect';
+        return `<li class="${state}">
+          <p><strong>${{ correct:'✓', incorrect:'✗', pending:'?' }[state]}</strong>
+            ${esc((item.format === 'fr' ? q.freeResponse : q.multipleChoice).prompt)}</p>
+          <p>Your answer: ${esc(yourAnswer(q, item)) || '<em>blank</em>'}</p>
+          <p>${item.format === 'fr' ? 'Model answer' : 'Correct answer'}: ${esc(item.format === 'fr'
+            ? q.freeResponse.modelAnswer : q.multipleChoice.correctText)}</p>
+          <div class="row actions">
+            ${state === 'pending' ? `<button type="button" class="button primary" data-mark="${i}" data-value="1">Mark correct</button>
+              <button type="button" class="button" data-mark="${i}" data-value="">Mark incorrect</button>` : ''}
+            <button type="button" class="button subtle" data-review="${q.id}">Open in Browse</button>
+          </div>
+        </li>`;
+      }).join('')}</ol>
+      <div class="row actions">
+        <button type="button" class="button primary" id="test-new">New test</button>
+        ${missed.length ? `<button type="button" class="button" id="test-missed">Retest the ${plural(missed.length, 'missed question')}</button>` : ''}
+      </div>
+    </article>`;
+  $all('.test-report [data-pct]').forEach(bar => { bar.style.width = bar.dataset.pct + '%'; });
+  $all('[data-concept-slides]').forEach(button => button.addEventListener('click', () => {
+    openQuestionSlides(byId.get(t.items.find(i => byId.get(i.id).conceptId === button.dataset.conceptSlides).id), button);
+  }));
+  $all('[data-mark]').forEach(button => button.addEventListener('click', () => {
+    const item = t.items[Number(button.dataset.mark)];
+    item.result = Boolean(button.dataset.value);
+    recordAnswer(progress, byId.get(item.id), item.result, item.format, false);
+    save();
+    render();
+    $('#question-heading')?.focus();
+  }));
+  $all('[data-review]').forEach(button => button.addEventListener('click', () => {
+    openBrowse(byId.get(button.dataset.review));
+    $('#question-heading')?.focus();
+  }));
+  $('#test-new').addEventListener('click', () => { view.test = null; render(); $('#question-heading')?.focus(); });
+  $('#test-missed')?.addEventListener('click', () => startTest(missed.map(item => ({
+    id:item.id, format:item.format, answer:'', result:undefined,
+  }))));
+}
+
 function render() {
   renderRail();
   renderSummary();
-  if (view.savedView) renderSaved();
+  if (view.mode === 'test') renderTest();
+  else if (view.savedView) renderSaved();
   else if (view.checkIn) renderCheckIn(view.checkIn);
   else if (view.question) renderQuestion(view.question);
   else if (view.mode === 'browse' && CARD_BINS.has(view.bin)) renderCards();
@@ -884,6 +1102,7 @@ async function start() {
     view.bin = 'default';
     view.question = null;
     view.checkIn = null;
+    view.test = null;
     openBrowse();
   });
   $('#unit-filter').insertAdjacentHTML('beforeend',
@@ -898,6 +1117,7 @@ async function start() {
   });
   $('#browse-mode').addEventListener('click',() => openBrowse());
   $('#learn-mode').addEventListener('click',() => openLearn());
+  $('#test-mode').addEventListener('click',() => openTest());
   openBrowse();
 }
 

@@ -405,3 +405,17 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 .chapter-panel:not([open]) summary::after { transform: rotate(-90deg); }
 .chapter-panel summary h2 { margin: 0; }
 .chapter-panel[open] summary { margin-bottom: 8px; }
+
+/* Practice test */
+.test-options { align-items: center; gap: 8px; margin: 8px 0; }
+.test-options select { width: auto; }
+.test-report h3 { margin: 18px 0 6px; }
+.test-rows { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.test-rows li { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 12px; align-items: center;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #f5fafb; }
+.test-review { padding-left: 1.4em; display: grid; gap: 8px; }
+.test-review li { padding: 8px 10px; border: 1px solid var(--border); border-left-width: 4px; border-radius: 8px; }
+.test-review li.correct { border-left-color: var(--teal); }
+.test-review li.incorrect { border-left-color: #b3261e; }
+.test-review li.pending { border-left-color: #b7791f; }
+.test-review p { margin: 2px 0; }
