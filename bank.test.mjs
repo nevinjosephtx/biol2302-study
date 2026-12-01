@@ -60,3 +60,44 @@ test('figures and their redacted versions exist in the bank assets', () => {
     }
   }
 });
+
+test('the figure slide named in each asset id is listed in the question slide refs', () => {
+  for (const { id, image, slides } of questions) {
+    const match = image?.assetId?.match(/^([A-Za-z]+)_s(\d+)_/);
+    if (!match || match[1] !== slides.deck) continue;
+    assert.ok(slides.pages.includes(Number(match[2])), `${id} figure slide ${match[2]} missing from ${slides.pages}`);
+  }
+});
+
+test('the bank has no non-breaking spaces and no placeholder text shown to students', async () => {
+  const raw = gunzipSync(await readFile(new URL('./BIOL2302_Questions.json.gz', import.meta.url))).toString('utf8');
+  assert.ok(!raw.includes(' '), 'U+00A0 found');
+  for (const placeholder of ['Optional — appears in deck figures only.', 'No lecture figure for this topic.']) {
+    assert.ok(!raw.includes(placeholder), placeholder);
+  }
+});
+
+test('IM43-Q1 points at the negative selection slide, not positive selection', () => {
+  const q = questions.find(item => item.id === 'IM43-Q1');
+  assert.deepEqual(q.slides.pages, [85]);
+  assert.equal(q.image.caption, 'Lecture slide 85 · Thymic positive and negative selection');
+  assert.equal(q.source.locator, 'Slide 85');
+});
+
+test('UR08-Q2 key is Collecting tubule everywhere and RS10-Q2 has no typo choice', () => {
+  const ur = questions.find(item => item.id === 'UR08-Q2');
+  assert.equal(ur.multipleChoice.correctText, 'Collecting tubule');
+  assert.equal(ur.freeResponse.modelAnswer, 'Collecting tubule');
+  assert.ok(ur.freeResponse.acceptedAnswers.includes('Collecting tubule'));
+  assert.ok(!JSON.stringify(ur).includes('Connecting tubule'));
+  const rs = questions.find(item => item.id === 'RS10-Q2');
+  assert.ok(!JSON.stringify(rs).includes('Less air force'));
+  assert.ok(rs.multipleChoice.choices.some(choice => choice.text === 'Less force of air'));
+});
+
+test('UR13-Q3 key no longer uses the absolute "less reabsorption" wording', () => {
+  const q = questions.find(item => item.id === 'UR13-Q3');
+  assert.ok(!JSON.stringify(q.multipleChoice).includes('less reabsorption'));
+  assert.equal(q.multipleChoice.correctText, 'More substances in urine and a smaller fraction of filtrate reabsorbed');
+  assert.equal(q.freeResponse.modelAnswer, q.multipleChoice.correctText);
+});
