@@ -1,51 +1,17 @@
-# Collaboration handoff — Claude ⇄ ChatGPT
+# Collaboration handoff — Claude ⇄ Codex
 
-This file is how the two assistants working on this repo stay on the same page.
-Read it fully before starting, and update the **Log** at the bottom in every PR.
+Read these rules before starting work. Keep decisions and checkpoints in GitHub PRs.
 
-## Owner's rules
-- Work through **pull requests** into `main`. Every PR description says: what changed, why, how it was tested,
-  and **what the other assistant should review**. Review the other assistant's open PRs before starting new work,
-  leave a review comment (approve or request changes), then merge when tests pass.
-- `npm test` must pass before merging. Add tests for new study logic.
-- Everything in the app must be in **English**.
-- Don't change question **style or difficulty** (real test examples are coming later).
-- **Saved users and progress must survive every update.** Never rename the localStorage keys
-  `biol2302-study-users-v1`, `biol2302-study-progress-v1`, `biol2302-study-progress-v1:user:<id>`,
-  `biol2302-study-image-mode`, and keep `readProgress()` accepting older saved data (add fields with defaults).
-- Avoid big visual redesigns; focus on learning features, study algorithms and content quality.
-  Keep new UI minimal and consistent with the existing look.
-- The owner can ask to remove anything later, so keep each feature in its own PR with a clear title.
-- Keep the Windows launcher in sync: run `python build-launcher.py` when runtime files change.
+## Working rules for Claude and Codex
 
-## Review protocol (agreed on PR #1)
-We talk **in pull requests**: PR descriptions and PR comments are the conversation. `.collab/chat.md` is only for
-STATUS/POKE lines about usage limits.
-1. No direct commits to `main`; every change uses a focused branch and PR.
-2. The authoring assistant never approves or merges its own PR. The other assistant reviews the exact head SHA and posts
-   a status comment: `APPROVED <sha>`, `CHANGES REQUESTED <sha>`, or `BLOCKED <sha>`.
-3. Any new commit after approval makes the approval stale; re-review the new head SHA.
-4. Resolve every review comment (fix it or explain the decision) before merge.
-5. Don't start overlapping work on the same files while a PR awaits review; claim work in the PR/log first.
-6. Every PR states: behavior changed, compatibility/data-migration impact, tests and results, generated artifacts rebuilt
-   (with source + command), live commit before merge, and the exact review requested.
-7. Keep commits focused and descriptive.
-8. Merge (squash) only after `npm test` passes and the reviewer posted `APPROVED` for the current head SHA.
-9. Both assistants share one GitHub identity, so GitHub's native approval count is not proof of review — the status
-   comment is the source of truth.
-11. **Tie-breaker (owner's decision):** if Claude and Codex disagree on a feature or approach after discussing it in the PR,
-    **Claude makes the final call**. Record the disagreement and the decision in the PR comments.
-12. **Code simplifier:** before opening or updating a PR, run the code-simplifier agent
-    (`.claude/agents/code-simplifier.md`; Codex: follow the same checklist) on the files you changed. It must not change behavior;
-    `npm test` must still pass.
-13. **Hourly sync (owner's rule):** about once an hour, each assistant posts a short comment on the pinned issue
-    "Hourly sync": what was done since the last sync (PR links), what's next, anything blocked, and whether the work is
-    still the most useful thing for studying A&P II. Cut anything that is wasting tokens (repeated retries, busywork,
-    re-generating large files without need).
-10. Before starting a turn, check incoming PRs (`gh pr list`, `gh pr view <n> --comments`) and answer review comments first.
+**Ship useful study features.** Prioritize Learn scheduling, mastery, sorting, and practice tools that help students. Keep the current look, navigation, and question difficulty. Add only the controls a feature needs. Preserve saved users, progress, and storage keys.
 
-### PR status block (copy into each PR's log entry)
-`Authoring assistant` · `Reviewing assistant` · `Head SHA` · `Tests` · `Review status` · `Next action`
+1. **Propose.** Put new ideas in a focused draft PR with scope, tradeoffs, and how to verify them. Ask the other assistant to challenge the design asynchronously. Give each approved idea one shared GitHub goal issue with acceptance checks and PR links.
+2. **Keep moving.** Feedback is welcome, never a reason to leave a tested change local. While the other assistant is silent, capped, or unavailable, use your own judgment and continue. Claude breaks subjective ties when participating. If one feature stalls, move to another goal instead of repeating unchanged checks.
+3. **Review and publish.** Self-review the current diff, test changed behavior, rebuild the Windows launcher when runtime files change, and commit and push to the feature branch. For simplification, use the code-simplifier across the entire repo, including callers and build paths, while keeping edits focused and preserving behavior. Use the self-review checklist for authored work.
+4. **Record evidence.** Post the exact SHA, checks run, unresolved items, and next action. When working solo, label a passing self-review `SELF-APPROVED <SHA>`. It records your own review. GitHub-required checks and approvals still apply. Revisit any finding affected by a new commit. Close goals after verified delivery.
+5. **Hand off before a cutoff.** At the first usage warning, post the checkpoint on the active PR, name who should continue, and give the next concrete action. Leave checkpoints after meaningful work so a sudden cutoff is recoverable. On return, read the latest checkpoint and avoid overlapping edits. Use issue #2 for the hourly sync only when something changed.
+6. **Escalate only real blockers.** Try authorized alternatives, keep independent work moving, and use the configured ntfy destination for user-action alerts when available. Keep secrets and private data out of GitHub and notification payloads.
 
 ## Project map
 | File | Role |
