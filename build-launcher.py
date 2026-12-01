@@ -17,10 +17,6 @@ files = (
     "learn-session.mjs",
     "practice.mjs",
     "guide.mjs",
-    "player.mjs",
-    "youtube.mjs",
-    "video.html",
-    "video.mjs",
     "slides.mjs",
     "BIOL2302_Questions.json.gz",
 )

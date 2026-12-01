@@ -10,7 +10,7 @@ test('all imported modules are bundled and served by the launcher and local serv
     const src = await readFile(new URL(f, import.meta.url), 'utf8');
     for (const m of src.matchAll(/from '\.\/([\w-]+\.mjs)'/g)) imported.add(m[1]);
   }
-  imported.add('app.mjs'); imported.add('video.mjs');
+  imported.add('app.mjs');
   const builder = await readFile(new URL('build-launcher.py', import.meta.url), 'utf8');
   const server = await readFile(new URL('server.mjs', import.meta.url), 'utf8');
   const launcher = (await readFile(new URL('Start BIOL 2302 Study App.cmd', import.meta.url), 'utf8')).split('# BUNDLE START')[0];

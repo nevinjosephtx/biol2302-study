@@ -11,10 +11,6 @@ const routes = new Map([
   ['/learn-session.mjs', ['learn-session.mjs', 'text/javascript; charset=utf-8']],
   ['/practice.mjs', ['practice.mjs', 'text/javascript; charset=utf-8']],
   ['/guide.mjs', ['guide.mjs', 'text/javascript; charset=utf-8']],
-  ['/player.mjs', ['player.mjs', 'text/javascript; charset=utf-8']],
-  ['/youtube.mjs', ['youtube.mjs', 'text/javascript; charset=utf-8']],
-  ['/video.mjs', ['video.mjs', 'text/javascript; charset=utf-8']],
-  ['/video.html', ['video.html', 'text/html; charset=utf-8']],
   ['/slides.mjs', ['slides.mjs', 'text/javascript; charset=utf-8']],
   ['/questions.json', ['BIOL2302_Questions.json.gz', 'application/json; charset=utf-8']],
   ['/health', [null, 'text/plain; charset=utf-8']],
@@ -72,13 +68,12 @@ const server = createServer(async (req, res) => {
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Content-Security-Policy': [
         "default-src 'self'",
-        "script-src 'self' https://www.youtube.com https://s.ytimg.com",
+        "script-src 'self'",
         "style-src 'self'",
         "img-src 'self' data:",
-        "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com",
         "object-src 'none'",
         "base-uri 'none'",
-        file === 'video.html' ? "frame-ancestors 'self'" : "frame-ancestors 'none'",
+        "frame-ancestors 'none'",
       ].join('; '),
     });
     res.end(req.method === 'HEAD' ? undefined : body);

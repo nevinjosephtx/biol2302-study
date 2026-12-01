@@ -20,8 +20,8 @@ On macOS or Linux, install [Node.js 20 or newer](https://nodejs.org/en/download)
 
 - **Default, Correct, Incorrect** are always accessible in the sidebar. Checking an answer moves the card and keeps its feedback visible. **Change to correct** or **Change to incorrect** updates the result without counting another attempt.
 - **Free response** checks the model answer and recognized equivalents. When the wording needs judgment, compare it with the supplied model and mark the result yourself.
-- **Picture-in-Picture** is available before you answer in desktop Chrome. It opens the timestamped video in Chrome's movable, always-on-top window. Chrome's top bar lets you return to the study tab. Browsers without native support use a draggable player inside the page. Click a lecture figure to enlarge it.
-- Questions and progress work offline on the local server. Videos need internet access and the uploader's permission for embedded playback. If playback fails, use Retry or copy the address.
+- Click a lecture figure to enlarge it.
+- Questions and progress work offline on the local server.
 - Different browser profiles and local addresses have separate saved progress.
 
 ## Learn mode

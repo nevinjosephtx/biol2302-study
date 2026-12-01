@@ -4,7 +4,6 @@ import {
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
 import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
-import { openVideo } from './player.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 import { STATUS_LABELS, chapterGuide, practiceQuestionId } from './guide.mjs';
@@ -407,10 +406,6 @@ function shownChoices(q) {
   return choices.slice(offset).concat(choices.slice(0,offset));
 }
 
-function timeLabel(seconds) {
-  return seconds ? ' · ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0') : '';
-}
-
 // Before answering, figures use the version with answer-revealing labels blurred.
 const assetUrl = (q, original = false) => {
   const id = !original && q.image?.redactedAssetId && data.assets[q.image.redactedAssetId]
@@ -574,7 +569,6 @@ function renderGuide() {
   const byConcept = new Map(g.concepts.map(x => [x.id, x]));
   const actions = x => `<div class="row guide-actions">
       ${x.pages.length ? `<button type="button" class="button subtle" data-guide-slides="${x.id}">Slides ${x.pages.join(', ')}</button>` : ''}
-      ${x.video ? `<button type="button" class="button subtle" data-guide-video="${x.id}">Video</button>` : ''}
       <button type="button" class="button subtle" data-guide-question="${x.id}">Practice a question</button>
     </div>`;
   const weakDetail = x => [x.incorrect && `${x.incorrect} wrong last time`, x.misses && `${x.misses} past miss${x.misses === 1 ? '' : 'es'}`,
@@ -633,8 +627,6 @@ function renderGuide() {
     openSlides({ deck: x.deck, slideCount: deck.slideCount, chapterName: deck.name,
       title: `Ch ${c.number} · ${c.name} · ${x.title}`, pages: x.pages, trigger: button });
   }));
-  $all('[data-guide-video]').forEach(button => button.addEventListener('click', () =>
-    openVideo(byConcept.get(button.dataset.guideVideo).video, button)));
   $all('[data-guide-question]').forEach(button => button.addEventListener('click', () => {
     openBrowse(byId.get(practiceQuestionId(progress, byConcept.get(button.dataset.guideQuestion))));
     $('#question-heading')?.focus();
@@ -702,10 +694,6 @@ function renderQuestion(q) {
   const pending = view.response?.correct === null;
   const nextText = fromLearn ? 'Next review' : 'Next question';
   const format = view.format === 'fr' ? q.freeResponse : q.multipleChoice;
-  const videoMarkup = q.video ? `<button type="button" class="video-trigger" id="watch-video"
-    title="${esc(q.video.title)} — ${esc(q.video.channel)}"><span class="pip-icon" aria-hidden="true"></span>
-    Watch video${timeLabel(q.video.startSeconds)}</button>`
-    : '<span class="muted">Video coming soon</span>';
   const c = chapterOf(q);
   const starred = isStarred(progress, q.id);
   const backToCards = !fromLearn && CARD_BINS.has(view.bin)
@@ -734,7 +722,7 @@ function renderQuestion(q) {
                 aria-pressed="${view.format === key}" ${view.response ? 'disabled' : ''}>${label}</button>`).join('')}
           </div>
           <p class="prompt">${esc(format.prompt)}</p>
-          <p class="video-line">${videoMarkup}${slideRefButton(q)}</p>
+          <p class="ref-line">${slideRefButton(q)}</p>
           ${q.figureCue ? `<details class="hint"><summary>Figure hint</summary><p>${esc(q.figureCue)}</p></details>` : ''}
           ${!q.image.assetId ? `<p class="muted">${esc(q.image.caption)}</p>` : ''}
           <form id="answer-form">
@@ -756,7 +744,6 @@ function renderQuestion(q) {
     </article>`;
 
   bindFigure(() => renderQuestion(q));
-  $('#watch-video')?.addEventListener('click',event => openVideo(q.video,event.currentTarget));
   $all('.slide-ref').forEach(button => button.addEventListener('click',event => openQuestionSlides(q,event.currentTarget)));
   $('#back-cards')?.addEventListener('click',() => { openBrowse(); $('#question-heading')?.focus(); });
   $('#star-toggle').addEventListener('click',() => {

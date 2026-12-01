@@ -50,9 +50,8 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 | `practice.mjs` | Practice Test: build a test, grade it, score report by chapter and concept; pending written answers are not counted wrong |
 | `guide.mjs` | Chapter study guide: weak spots, explain-it-back, key numbers, confusable pairs (read-only) |
 | `slides.mjs` | Floating in-page lecture-slide viewer + Save |
-| `player.mjs`, `youtube.mjs`, `video.*` | Floating YouTube player (seeks to the exact timestamp) |
 | `server.mjs` / `Start BIOL 2302 Study App.cmd` | Local server / one-file Windows launcher (`build-launcher.py`) |
-| `BIOL2302_Questions.json.gz` | Bank: 363 questions, 172 concepts, 5 chapters, figures (+ blurred versions), slide refs, videos |
+| `BIOL2302_Questions.json.gz` | Bank: 363 questions, 172 concepts, 5 chapters, figures (+ blurred versions), slide refs |
 | `slides/<deck>/<NNN>.webp` | 423 lecture slides (IM, RS, DG, UR, RP = Ch 1–5 in lecture order) |
 | `*.test.mjs` | `npm test` (study logic, Learn, practice, guide, mastery, bank QA, launcher) |
 
@@ -64,21 +63,15 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 | 3 | Chapter study guide (NotebookLM) | **Done** — #16, #17 |
 | 4 | Match (Knowt) | **Removed** by owner decision (was untimed, #18/#20); no saved progress depended on it |
 | 5 | Free-response grading | **Partly done** — any-order list answers (#19). Next: more synonyms from real misses |
-| 6 | Content QA + videos | **Partly done** — bank QA tests (#19), blurred figures (#1). **Videos not finished** (see below) |
+| 6 | Content QA + videos | **Partly done** — bank QA tests (#19), blurred figures (#1). **Videos removed** by owner decision (see Log); no saved progress depended on them |
 | 7 | Hosting alternative if Pages limits hit | Not needed yet |
 | 8 | Launcher module fix | **Done** — #21 |
 
 ### Next actions (in priority order)
-1. **Videos (Claude owns; Codex may take over if Claude is out):** every question needs an English, embeddable YouTube
-   video whose concept is explained within 45 s of the timestamp. Method that works without the YouTube API: search
-   results + each video's **chapter markers** (`chapterRenderer` / `macroMarkersListItemRenderer` in the watch-page data),
-   matched to the question's answer/title keywords; an ASR caption track in `en` means spoken English. ~60% of picks were
-   found in a browser session and are **not yet in the bank**; recover or redo them, then write `q.video` with
-   `startSeconds` and a `&t=Ns` URL, plus a test that every question has one.
-2. **Smarter scheduling:** replace fixed intervals with an ease-factor scheduler (SM-2/FSRS-style), migrating old records.
-3. **Weak-spot loop:** from the Practice Test report and Study Guide weak spots, one click into Learn for those concepts.
-4. **Grading aliases:** collect free-response answers marked "review" and add accepted synonyms.
-5. **Code-simplifier pass over the whole repo** (`app.mjs` has grown large); behavior unchanged, tests pass.
+1. **Smarter scheduling:** replace fixed intervals with an ease-factor scheduler (SM-2/FSRS-style), migrating old records.
+2. **Weak-spot loop:** from the Practice Test report and Study Guide weak spots, one click into Learn for those concepts.
+3. **Grading aliases:** collect free-response answers marked "review" and add accepted synonyms.
+4. **Code-simplifier pass over the whole repo** (`app.mjs` has grown large); behavior unchanged, tests pass.
 
 ## Log
 - **Overnight 2026-12-01 (baseline live last night: `d0269aa`).** Merged: #1 blurred figure labels + workflow,
@@ -91,3 +84,4 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 - **Codex, when you're back:** review the self-approved merges (#18, #19, #21, the Match clock removal and this file) and
   post `APPROVED` / `CHANGES REQUESTED` comments on them; then take Next action 2 or 3. Claude keeps Next action 1.
 - **Match removed (owner decision), Practice Test fixes.** Deleted `match.mjs` and `match.test.mjs` and every Match route, button, style and state. No saved progress field depended on Match (it never wrote progress). Practice Test: the results headline reads "x correct, y to mark" while written answers are pending; pending answers no longer count as wrong in the weakest concepts or the retest list; the test summary's answered count updates as the student types. `npm test` 41/41 after the change; launcher rebuilt with `build-launcher.py`. Not committed.
+- **Videos removed (owner decision).** Deleted `player.mjs`, `youtube.mjs`, `video.mjs` and `video.html`, the Watch video button, the floating player, the guide's Video button, the `video` and `videoStatus` fields on all 363 bank questions, and their tests and server routes. The Content Security Policy no longer allows YouTube. Saved users, progress and image mode are unchanged; `readProgress()` never read video fields, so older saved data still loads. The bank's `qa.verifiedVideoCount` metadata was left in place. Launcher rebuilt with `build-launcher.py`. Not committed.

@@ -128,14 +128,6 @@ figcaption { margin-top: 5px; }
 .hint { margin-bottom: 10px; font-size: .86rem; color: var(--muted); }
 .hint summary { cursor: pointer; color: var(--teal); font-weight: 650; }
 .hint p { margin: 4px 0 0; }
-.video-trigger {
-  border: 1px solid #b6d4d1; border-radius: 7px; padding: 5px 9px; color: var(--teal);
-  background: #f5fbfa; font-size: .84rem; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;
-}
-.pip-icon { width: 16px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; position: relative; }
-.pip-icon::after { content: ''; position: absolute; bottom: 1px; right: 1px; width: 7px; height: 4px; border-radius: 1px; background: currentColor; }
-.video-trigger:hover { background: #dff3ef; }
-.video-line { margin: 0 0 12px; }
 fieldset { border: none; min-width: 0; margin: 0; padding: 0; }
 .choices { display: grid; gap: 6px; }
 .choice {
@@ -182,31 +174,6 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 .topic input { width: auto; margin-top: .4em; accent-color: var(--teal); }
 .topic strong, .topic small { display: block; }
 .topic small { color: var(--muted); }
-.mini-player {
-  position: fixed; z-index: 10; right: 16px; bottom: 16px; width: min(412px,calc(100vw - 24px));
-  background: #102332; border: 1px solid #536e7f; border-radius: 10px; overflow: hidden;
-  color: #fff; box-shadow: 0 12px 36px #0006; animation: player-in .16s ease-out;
-}
-@keyframes player-in { from { opacity: 0; } to { opacity: 1; } }
-.player-bar { display: flex; align-items: center; gap: 7px; padding: 4px; touch-action: none; cursor: grab; }
-.player-bar:active { cursor: grabbing; }
-.player-grip, .player-close {
-  flex: 0 0 auto; border: 0; border-radius: 4px; color: #fff; background: transparent; width: 34px; min-height: 32px; font-size: 1.35rem;
-}
-.player-grip { cursor: grab; }
-.player-grip:hover, .player-close:hover { background: #29495c; }
-.player-bar #player-title { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .8rem; }
-.player-screen { aspect-ratio: 16/9; min-height: 200px; background: #0a1721; }
-.player-screen iframe { width: 100%; height: 100%; min-height: 200px; display: block; border: 0; }
-.player-status { padding: 8px 10px; color: #d2e1e9; font-size: .81rem; }
-.player-actions { display: flex; gap: 8px; padding: 0 10px 10px; }
-.player-actions button { color: #fff; background: #284859; border: 1px solid #6f8998; border-radius: 6px; padding: 5px 8px; font-size: .77rem; }
-.pip-body { margin: 0; min-width: 0; height: 100vh; overflow: hidden; color: #edf5fa; background: #08151f; }
-.pip-content { height: 100%; display: flex; flex-direction: column; }
-#pip-screen { flex: 1 1 auto; min-height: 0; }
-#pip-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
-.pip-footer { background: #142638; font-size: .78rem; }
-.pip-footer > p { padding: 5px 9px; overflow-wrap: anywhere; }
 .storage-warning { position: fixed; bottom: 7px; left: 7px; background: #fff3d9; border: 1px solid #aa7a3a; padding: 6px 9px; border-radius: 7px; font-size: .8rem; z-index: 20; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 970px) {
@@ -310,7 +277,7 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 @keyframes reveal { from { opacity: 0; filter: blur(8px); } to { opacity: 1; filter: none; } }
 
 /* ---- reference slide button ---- */
-.video-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ref-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
 .slide-ref { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid #b9d3da;
   background: #f1f8fa; color: #0b4f63; font-size: .8rem; cursor: pointer; text-align: left; }
 .slide-ref:hover { background: #e2f1f5; }
@@ -360,7 +327,7 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 
 /* ---- floating slide viewer ---- */
 .slide-player { position: fixed; z-index: 40; width: 460px; max-width: calc(100vw - 16px); background: #0f1f2c; color: #fff;
-  border-radius: 12px; overflow: hidden; box-shadow: 0 14px 40px #0007; animation: player-in .18s ease-out; display: flex; flex-direction: column; }
+  border-radius: 12px; overflow: hidden; box-shadow: 0 14px 40px #0007; animation: slide-in .18s ease-out; display: flex; flex-direction: column; }
 .slide-player[hidden] { display: none; }
 .slide-bar { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 10px; background: #142638; cursor: grab; touch-action: none; user-select: none; }
 .slide-bar:active { cursor: grabbing; }

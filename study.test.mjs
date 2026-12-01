@@ -4,7 +4,6 @@ import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { DAY, binOf, gradeWritten, newProgress, nextCheckIn, nextLearn,
   overrideAnswer, readProgress, recordAnswer, saveCheckIn } from './study.mjs';
-import { embedUrl, watchUrl } from './youtube.mjs';
 
 const bank = JSON.parse(gunzipSync(await readFile(new URL('./BIOL2302_Questions.json.gz',import.meta.url))).toString('utf8'));
 const q = (id, unitId, conceptId, number) => ({ id, unitId, conceptId, number });
@@ -20,12 +19,6 @@ test('every bank entry has both formats, a resolved figure reference or caption,
     const pick = q.multipleChoice.choices.find(a=>a.id===q.multipleChoice.correctChoiceId);
     assert.equal(pick.text,q.multipleChoice.correctText);
     assert.ok(q.image.assetId ? bank.assets[q.image.assetId] : q.image.caption);
-    if (q.video) {
-      const link = new URL(q.video.url);
-      assert.equal(link.hostname,'www.youtube.com');
-      assert.equal(link.searchParams.get('v'),q.video.id);
-      assert.equal(link.searchParams.get('t'),q.video.startSeconds ? q.video.startSeconds+'s' : null);
-    }
   }
 });
 
@@ -112,16 +105,6 @@ test('written grading accepts list answers in any order, but not for sequences',
   assert.equal(gradeWritten(q('DG03-Q2'),'Mucosa, submucosa, muscularis, serosa'),'correct');
   assert.equal(gradeWritten(q('UR04-Q1'),'ureter, renal pelvis, major calyx, minor calyx'),'incorrect');
   assert.equal(gradeWritten(q('RS17-Q1'),'capillary endothelial cell, fused basement membranes, type I alveolar cell'),'incorrect');
-});
-
-test('the embedded player preserves the verified video and timestamp', () => {
-  const item=bank.questions.find(q=>q.video?.startSeconds>0).video;
-  const result=embedUrl(item,'http://127.0.0.1:4173');
-  assert.equal(result.origin,'https://www.youtube-nocookie.com');
-  assert.equal(result.pathname,'/embed/'+item.id);
-  assert.equal(result.searchParams.get('start'),String(item.startSeconds));
-  assert.equal(result.searchParams.get('origin'),'http://127.0.0.1:4173');
-  assert.equal(watchUrl(item),item.url);
 });
 
 test('starring moves a question into Starred + Incorrect, ranked by misses then star/incorrect tier', async () => {

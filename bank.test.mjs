@@ -1,4 +1,4 @@
-// Content QA for the question bank: answer keys, grading, slide refs, figures and videos.
+// Content QA for the question bank: answer keys, grading, slide refs and figures.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -58,17 +58,5 @@ test('figures and their redacted versions exist in the bank assets', () => {
     for (const key of ['assetId', 'redactedAssetId']) {
       if (image?.[key]) assert.ok(bank.assets[image[key]]?.data, `${id} ${key} ${image[key]}`);
     }
-  }
-});
-
-test('verified videos have a YouTube id, a whole-second start and a matching URL', () => {
-  const videos = questions.filter(q => q.video);
-  assert.equal(videos.length, bank.qa.verifiedVideoCount);
-  for (const { id, video, videoStatus } of questions) {
-    assert.equal(videoStatus === 'verified', Boolean(video), id);
-    if (!video) continue;
-    assert.match(video.id, /^[\w-]{11}$/, id);
-    assert.ok(Number.isInteger(video.startSeconds) && video.startSeconds >= 0, `${id} start`);
-    assert.ok(video.url.includes(video.id), `${id} url`);
   }
 });

@@ -77,7 +77,7 @@ export function chapterGuide(data, progress, chapterId) {
     return {
       id, title: info.title, priority: info.priority, summary: info.summary ?? qs[0].concept,
       questionIds: qs.map(q => q.id), deck: qs.find(q => q.slides)?.slides.deck ?? chapterId, pages,
-      video: qs.find(q => q.video)?.video ?? null, firstSlide: firstSlide(qs),
+      firstSlide: firstSlide(qs),
       ...conceptStatus(progress, qs),
     };
   }).sort((a, b) => a.firstSlide - b.firstSlide || a.id.localeCompare(b.id));
