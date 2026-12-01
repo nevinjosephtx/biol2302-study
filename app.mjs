@@ -290,7 +290,7 @@ function renderSummary() {
     ${learnSession ? `<p role="status">Session: ${learnSession.correctIds.size}/${learnSession.goal} cards correct · ${learnSession.attempts}/${learnSession.goal * 3} attempts</p>` : ''}
     <div class="learn-controls">
       <label class="visually-hidden" for="learn-goal">Learn session goal</label>
-      <select id="learn-goal">${opts([['','No session goal'],['10','Learn 10 cards'],['20','Learn 20 cards'],['30','Learn 30 cards']], String(learnSession?.goal ?? ''))}</select>
+      <select id="learn-goal">${optionsMarkup([['','No session goal'],['10','Learn 10 cards'],['20','Learn 20 cards'],['30','Learn 30 cards']], String(learnSession?.goal ?? ''))}</select>
       <label class="visually-hidden" for="learn-unit">Learn unit</label>
       <select id="learn-unit">${optionsMarkup([['','All chapters'],...data.chapters.map(c => [c.id,`Ch ${c.number} · ${c.name}`])],view.learnUnit)}</select>
       <label class="visually-hidden" for="learn-format">Learn answer format</label>
