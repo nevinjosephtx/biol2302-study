@@ -8,6 +8,7 @@ import { openVideo } from './player.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 import { STATUS_LABELS, chapterGuide, practiceQuestionId } from './guide.mjs';
+import { buildRound, matchScore, pickTile, startMatch } from './match.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $all = selector => [...document.querySelectorAll(selector)];
@@ -33,6 +34,8 @@ const view = {
   choice:null, writing:'', checkIn:null, savedView:false, guideChapter:null, revealed:false,
   // Practice test in progress (kept in memory until finished or a new test is started).
   test:null, testSetup:{ chapters:[], count:20, format:'mixed' },
+  // Match round in progress: { game, selected:{side,id}|null, wrong:[promptId, answerId]|null }.
+  match:null, matchChapter:'',
 };
 let data;
 let byId;
@@ -237,7 +240,7 @@ const optionsMarkup = (items, selected) => items.map(([id,name]) =>
   `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
 
 function renderSummary() {
-  for (const mode of ['browse','learn','test']) {
+  for (const mode of ['browse','learn','test','match']) {
     $(`#${mode}-mode`).classList.toggle('active',view.mode === mode);
     $(`#${mode}-mode`).setAttribute('aria-pressed',String(view.mode === mode));
   }
@@ -249,6 +252,13 @@ function renderSummary() {
     else if (t) state = ` · ${t.items.length} questions · ${t.items.filter(i => i.answer.trim()).length} answered`;
     el.innerHTML = `<div class="summary"><p><strong>Practice test</strong>${state}</p>
       <p>No feedback until you finish, like the real exam</p></div>`;
+    return;
+  }
+  if (view.mode === 'match') {
+    const game = view.match?.game;
+    const state = game ? ` · ${game.matched.length} of ${game.round.pairs.length} matched` : '';
+    el.innerHTML = `<div class="summary"><p><strong>Match</strong>${state}</p>
+      <p>Each wrong pair adds 1 second · practice only, your bins don't change</p></div>`;
     return;
   }
   if (view.mode === 'browse') {
@@ -1038,10 +1048,99 @@ function renderTestReport(t) {
   }))));
 }
 
+// Match: pair short prompts with their answers against the clock. Never writes saved progress.
+let matchClock = null;
+
+function openMatch() {
+  view.mode = 'match';
+  view.savedView = false;
+  view.guideChapter = null;
+  view.checkIn = null;
+  view.question = null;
+  render();
+}
+
+function newMatchRound() {
+  const round = buildRound(data, progress, { chapterId: view.matchChapter || null });
+  view.match = { game: startMatch(round), selected: null, wrong: null };
+}
+
+function pickMatchTile(side, id) {
+  view.match = pickTile(view.match, side, id);
+  render();
+  // Keep keyboard users on the board: back to the tile just used, else the first open tile.
+  const tile = $(`[data-${side}="${id}"]:not(:disabled)`) ?? $('.match-tile:not(:disabled)') ?? $('#question-heading');
+  tile?.focus();
+}
+
+function renderMatch() {
+  if (!view.match) newMatchRound();
+  const { game, selected, wrong } = view.match;
+  const byPair = new Map(game.round.pairs.map(p => [p.id, p]));
+  const tile = (side, id, text) => {
+    const done = game.matched.includes(id);
+    const isSelected = selected?.side === side && selected.id === id;
+    const wrongId = side === 'prompt' ? wrong?.[0] : wrong?.[1];
+    const missed = wrongId === id;
+    return `<button type="button" class="match-tile${done ? ' matched' : ''}${missed ? ' missed' : ''}"
+      data-${side}="${id}" aria-pressed="${isSelected}" ${done ? 'disabled' : ''}>${esc(text)}</button>`;
+  };
+  const chapterSelect = `<label class="visually-hidden" for="match-chapter">Match chapter</label>
+    <select id="match-chapter">${optionsMarkup([['','All chapters'],
+      ...data.chapters.map(c => [c.id, `Ch ${c.number} · ${c.name}`])], view.matchChapter)}</select>`;
+  $('#surface').innerHTML = `
+    <article class="sheet">
+      <p class="eyebrow">Match</p>
+      <h2 id="question-heading" tabindex="-1">${game.finishedAt ? 'Round complete' : 'Match each question to its answer'}</h2>
+      <div class="row guide-head">${chapterSelect}
+        <button type="button" class="button" id="match-new">${game.finishedAt ? 'Play again' : 'New round'}</button>
+        <span class="muted" role="status">${game.finishedAt ? '' : `<span id="match-clock">0</span> s · ${game.mistakes} wrong`}</span>
+      </div>
+      ${game.finishedAt ? matchResultMarkup(game, byPair) : `<div class="match-board">
+        <div class="match-col" role="group" aria-label="Questions">${game.round.prompts.map(id => tile('prompt', id, byPair.get(id).prompt)).join('')}</div>
+        <div class="match-col" role="group" aria-label="Answers">${game.round.answers.map(id => tile('answer', id, byPair.get(id).answer)).join('')}</div>
+      </div>`}
+    </article>`;
+  $('#match-chapter').addEventListener('change', event => {
+    view.matchChapter = event.target.value;
+    newMatchRound();
+    render();
+  });
+  $('#match-new').addEventListener('click', () => { newMatchRound(); render(); $('.match-tile')?.focus(); });
+  $all('[data-prompt]').forEach(b => b.addEventListener('click', () => pickMatchTile('prompt', b.dataset.prompt)));
+  $all('[data-answer]').forEach(b => b.addEventListener('click', () => pickMatchTile('answer', b.dataset.answer)));
+  $all('[data-open]').forEach(b => b.addEventListener('click', () => {
+    openBrowse(byId.get(b.dataset.open));
+    $('#question-heading')?.focus();
+  }));
+  clearInterval(matchClock);
+  if (!game.finishedAt) {
+    const tick = () => {
+      const clock = $('#match-clock');
+      if (!clock) return clearInterval(matchClock);
+      clock.textContent = String(Math.floor((Date.now() - game.startedAt) / 1000) + game.mistakes);
+    };
+    tick();
+    matchClock = setInterval(tick, 1000);
+  }
+}
+
+function matchResultMarkup(game, byPair) {
+  const { seconds, mistakes, missedIds } = matchScore(game);
+  const missed = missedIds.map(id => byPair.get(id));
+  const penalty = mistakes ? ` (+${mistakes} s)` : '';
+  return `<p class="prompt">${seconds} seconds · ${mistakes} wrong${penalty}</p>
+    ${missed.length ? `<h3>Worth another look</h3>
+      <ul class="guide-list">${missed.map(p => `<li><p>${esc(p.prompt)} → <strong>${esc(p.answer)}</strong></p>
+        <button type="button" class="button subtle" data-open="${p.id}">Open ${p.id}</button></li>`).join('')}</ul>`
+      : '<p>No wrong pairs. Try another chapter or a new round.</p>'}`;
+}
+
 function render() {
   renderRail();
   renderSummary();
   if (view.mode === 'test') renderTest();
+  else if (view.mode === 'match') renderMatch();
   else if (view.guideChapter) renderGuide();
   else if (view.savedView) renderSaved();
   else if (view.checkIn) renderCheckIn(view.checkIn);
@@ -1220,6 +1319,7 @@ async function start() {
   $('#browse-mode').addEventListener('click',() => openBrowse());
   $('#learn-mode').addEventListener('click',() => openLearn());
   $('#test-mode').addEventListener('click',() => openTest());
+  $('#match-mode').addEventListener('click',() => openMatch());
   openBrowse();
 }
 

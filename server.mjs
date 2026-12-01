@@ -11,6 +11,7 @@ const routes = new Map([
   ['/learn-session.mjs', ['learn-session.mjs', 'text/javascript; charset=utf-8']],
   ['/practice.mjs', ['practice.mjs', 'text/javascript; charset=utf-8']],
   ['/guide.mjs', ['guide.mjs', 'text/javascript; charset=utf-8']],
+  ['/match.mjs', ['match.mjs', 'text/javascript; charset=utf-8']],
   ['/player.mjs', ['player.mjs', 'text/javascript; charset=utf-8']],
   ['/youtube.mjs', ['youtube.mjs', 'text/javascript; charset=utf-8']],
   ['/video.mjs', ['video.mjs', 'text/javascript; charset=utf-8']],

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { ROUND_SIZE, buildRound, matchPairs, matchScore, startMatch, tryMatch } from './match.mjs';
+import { ROUND_SIZE, buildRound, matchPairs, matchScore, pickTile, startMatch, tryMatch } from './match.mjs';
 import { newProgress, recordAnswer, toggleStar } from './study.mjs';
 
 const bank = JSON.parse(gunzipSync(await readFile(new URL('./BIOL2302_Questions.json.gz', import.meta.url))).toString('utf8'));
@@ -78,4 +78,21 @@ test('matching counts mistakes once per prompt, finishes on the last pair and ad
   assert.equal(state.finishedAt, 6000);
   assert.deepEqual(matchScore(state), { seconds: 7, mistakes: 2, missedIds: [a] });
   assert.equal(tryMatch(state, a, b, 7000).state, state, 'finished rounds ignore input');
+});
+
+test('board clicks: same tile toggles, same side moves, other side tries the pair in either order', () => {
+  const round = buildRound(bank, newProgress(), { chapterId: 'UR', size: 3, random: seeded(9) });
+  const [a, b] = round.pairs.map(p => p.id);
+  let board = { game: startMatch(round, 0), selected: null, wrong: null };
+  board = pickTile(board, 'prompt', a);
+  assert.deepEqual(board.selected, { side: 'prompt', id: a });
+  assert.equal(pickTile(board, 'prompt', a).selected, null, 'clicking the selected tile clears it');
+  board = pickTile(board, 'prompt', b);
+  assert.deepEqual(board.selected, { side: 'prompt', id: b }, 'same side moves the selection');
+  board = pickTile(board, 'answer', a, 10);
+  assert.deepEqual([board.selected, board.wrong, board.game.mistakes], [null, [b, a], 1]);
+  board = pickTile(board, 'answer', a);
+  assert.equal(board.wrong, null, 'the next click clears the wrong flag');
+  board = pickTile(board, 'prompt', a, 20);
+  assert.deepEqual([board.game.matched, board.wrong, board.game.mistakes], [[a], null, 1]);
 });
