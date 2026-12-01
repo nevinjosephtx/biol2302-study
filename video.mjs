@@ -1,4 +1,4 @@
-import { mountVideo, watchUrl } from './youtube.mjs';
+import { mountVideo, watchUrl } from './youtube.mjs?v=decks-1';
 
 const input = new URLSearchParams(location.search);
 const start = Number(input.get('start'));

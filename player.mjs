@@ -1,4 +1,4 @@
-import { mountVideo } from './youtube.mjs';
+import { mountVideo } from './youtube.mjs?v=decks-1';
 
 const panel = document.querySelector('#mini-player');
 const bar = panel.querySelector('.player-bar');

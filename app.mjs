@@ -3,17 +3,17 @@ import {
   missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, retractAnswer, saveCheckIn,
   archiveQuestion, isArchived, restoreQuestion,
   toggleSaved, toggleStar, unitTopicStats,
-} from './study.mjs';
-import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
-import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, retractLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
-import { openVideo } from './player.mjs';
-import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
+} from './study.mjs?v=decks-1';
+import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs?v=decks-1';
+import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, retractLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs?v=decks-1';
+import { openVideo } from './player.mjs?v=decks-1';
+import { openSlides, refreshSlides, slideUrl } from './slides.mjs?v=decks-1';
 import {
   STATUS_LABELS, LOCAL_HOSTNAMES, chapterGuide, displayText, figureAssetId, noMatchNote, parseBankBytes,
   practiceQuestionId, questionMatchesSearch, weakDetail,
-} from './guide.mjs';
-import { CONTINUE_USER_KEY, DECKS, DECK_STORAGE_KEY, allowsWritten, deckInfo, formatFor, matchResult, pickDeck, progressKey } from './decks.mjs';
-import { withOriginalVideos } from './video-references.mjs';
+} from './guide.mjs?v=decks-1';
+import { CONTINUE_USER_KEY, DECKS, DECK_STORAGE_KEY, allowsWritten, deckInfo, formatFor, matchResult, pickDeck, progressKey } from './decks.mjs?v=decks-1';
+import { withOriginalVideos } from './video-references.mjs?v=decks-1';
 
 const $ = selector => document.querySelector(selector);
 const $all = selector => [...document.querySelectorAll(selector)];
