@@ -379,7 +379,7 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 }
 .chapter-panel summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; }
 .chapter-panel summary::-webkit-details-marker { display: none; }
-.chapter-panel summary::after { content: "▾"; color: var(--muted); transition: transform .2s; }
+.chapter-panel summary::after { content: "?"; color: var(--muted); transition: transform .2s; }
 .chapter-panel:not([open]) summary::after { transform: rotate(-90deg); }
 .chapter-panel summary h2 { margin: 0; }
 .chapter-panel[open] summary { margin-bottom: 8px; }
@@ -398,3 +398,70 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 
 .test-review li.pending { border-left-color: #b7791f; }
 .test-review p { margin: 2px 0; }
+
+/* Verified video links and the in-page floating player. */
+.video-trigger {
+  border: 1px solid #b6d4d1; border-radius: 7px; padding: 5px 9px; color: var(--teal);
+  background: #f5fbfa; font-size: .84rem; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;
+}
+.pip-icon { width: 16px; height: 12px; border: 1.5px solid currentColor; border-radius: 2px; position: relative; }
+.pip-icon::after { content: ''; position: absolute; bottom: 1px; right: 1px; width: 7px; height: 4px; border-radius: 1px; background: currentColor; }
+.video-trigger:hover { background: #dff3ef; }
+.video-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.mini-player {
+  position: fixed; z-index: 10; right: 16px; bottom: 16px; width: min(412px,calc(100vw - 24px));
+  background: #102332; border: 1px solid #536e7f; border-radius: 10px; overflow: hidden;
+  color: #fff; box-shadow: 0 12px 36px #0006; animation: player-in .16s ease-out;
+}
+@keyframes player-in { from { opacity: 0; } to { opacity: 1; } }
+.player-bar { display: flex; align-items: center; gap: 7px; padding: 4px; touch-action: none; cursor: grab; }
+.player-bar:active { cursor: grabbing; }
+.player-grip, .player-close {
+  flex: 0 0 auto; border: 0; border-radius: 4px; color: #fff; background: transparent; width: 34px; min-height: 32px; font-size: 1.35rem;
+}
+.player-grip { cursor: grab; }
+.player-grip:hover, .player-close:hover { background: #29495c; }
+.player-bar #player-title { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: .8rem; }
+.player-screen { aspect-ratio: 16/9; min-height: 200px; background: #0a1721; }
+.player-screen iframe { width: 100%; height: 100%; min-height: 200px; display: block; border: 0; }
+.player-status { padding: 8px 10px; color: #d2e1e9; font-size: .81rem; }
+.player-actions { display: flex; gap: 8px; padding: 0 10px 10px; }
+.player-actions button { color: #fff; background: #284859; border: 1px solid #6f8998; border-radius: 6px; padding: 5px 8px; font-size: .77rem; }
+.pip-body { margin: 0; min-width: 0; height: 100vh; overflow: hidden; color: #edf5fa; background: #08151f; }
+.pip-content { height: 100%; display: flex; flex-direction: column; }
+#pip-screen { flex: 1 1 auto; min-height: 0; }
+#pip-screen iframe { display: block; width: 100%; height: 100%; border: 0; }
+.pip-footer { background: #142638; font-size: .78rem; }
+.pip-footer > p { padding: 5px 9px; overflow-wrap: anywhere; }
+
+/* The deck selector sits beside the current learner controls. */
+.deck-switch { display: flex; align-items: center; gap: 6px; font-size: .85rem; }
+.deck-switch select { background: transparent; color: #fff; border: 1px solid #5d8ba0; border-radius: 8px; padding: 4px 8px; }
+.deck-switch select option { color: var(--ink); background: #fff; }
+@media (max-width: 970px) {
+  .top-inner { flex-wrap: wrap; }
+}
+@media (max-width: 650px) {
+  .who-now { width: 100%; margin-left: 0; justify-content: flex-end; flex-wrap: wrap; }
+  .deck-switch { margin-left: auto; }
+}
+
+/* Questions removed by a learner can be restored from the profile's archive. */
+.archive-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.archive-item { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 11px; border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.archive-item > span { display: grid; gap: 2px; min-width: 0; }
+.archive-item strong { font-size: .9rem; line-height: 1.3; overflow-wrap: anywhere; }
+.archive-item small { color: var(--muted); font-size: .75rem; }
+.archive-item .button { flex: none; }
+
+/* Matching questions use one dropdown per row in Browse, Learn and Test. */
+.match-rows { display: grid; gap: 8px; margin: 0 0 4px; }
+.match-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 12px; align-items: center;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.match-row.right { border-color: #79b196; background: #edf8f0; }
+.match-row.wrong { border-color: #d8988d; background: #fff1ee; }
+.match-label { font-weight: 650; color: var(--ink); overflow-wrap: anywhere; }
+.match-row select { width: 100%; min-width: 0; }
+.match-correct { grid-column: 1 / -1; margin: 0; font-size: .85rem; color: var(--muted); }
+@media (max-width: 650px) { .match-row { grid-template-columns: 1fr; } }

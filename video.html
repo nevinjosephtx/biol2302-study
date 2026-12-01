@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Study video</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="video.mjs"></script>
+</head>
+<body class="pip-body">
+  <main class="pip-content" aria-label="YouTube study video">
+    <div id="pip-screen"></div>
+    <div class="pip-footer" id="pip-feedback" hidden>
+      <p id="pip-status" role="status"></p>
+      <div class="player-actions" id="pip-actions" hidden>
+        <button type="button" id="pip-retry">Retry</button>
+        <button type="button" id="pip-copy">Copy video address</button>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

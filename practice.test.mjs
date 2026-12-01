@@ -76,7 +76,7 @@ test('the headline says "x correct, y to mark" while written answers are pending
   const pending = testReport(bank, items([true, false, null, null]));
   assert.equal(testHeadline(pending), '1 correct, 2 to mark');
   const finished = testReport(bank, items([true, false, true, false]));
-  assert.equal(testHeadline(finished), '2 / 4 correct · 50%');
+  assert.equal(testHeadline(finished), '2 / 4 correct � 50%');
 });
 
 test('pending written answers are not counted as wrong in the weakest concepts', () => {
@@ -114,4 +114,52 @@ test('a concept with a pending answer ranks by its graded answers only', () => {
 test('answeredCount counts typed answers and ignores blank ones', () => {
   assert.equal(answeredCount([{ answer: '' }, { answer: '   ' }, { answer: 'b' }, { answer: 'Mast cell' }]), 2);
   assert.equal(answeredCount([]), 0);
+});
+
+const fixedModes = (ids, answerModes) => ({ questions: ids.map(id => ({
+  id, conceptId: 'C-' + id, chapterId: 'X', answerModes,
+  multipleChoice: { prompt: 'p', choices: [], correctChoiceId: 'a', correctText: 't' },
+})) });
+
+test('buildTest never gives free response to a question whose answerModes lacks fr', () => {
+  const data = fixedModes(['M1', 'M2', 'M3', 'M4', 'M5', 'M6'], ['mc']);
+  for (const seed of [1, 2, 3]) {
+    const fr = buildTest(data, { count: 6, format: 'fr', seed });
+    assert.ok(fr.every(item => item.format === 'mc'));
+    const mixed = buildTest(data, { count: 6, format: 'mixed', seed });
+    assert.ok(mixed.every(item => item.format === 'mc'));
+  }
+  const both = fixedModes(['F1', 'F2', 'F3'], ['mc', 'fr']);
+  assert.equal(buildTest(both, { count: 3, format: 'mixed', seed: 1 })
+    .filter(item => item.format === 'fr').length, 1);
+});
+
+test('grading match items: blank and partial picks are wrong; every row must be correct', () => {
+  const question = {
+    id: 'MT', kind: 'match', conceptId: 'C', chapterId: 'X',
+    multipleChoice: { prompt: 'Match', choices: [], correctChoiceId: null, correctText: 'A-one; B-two' },
+    matching: {
+      instruction: 'Match',
+      rows: [
+        { id: 'r1', label: 'A', correctOptionId: 'o1', correctText: 'one' },
+        { id: 'r2', label: 'B', correctOptionId: 'o2', correctText: 'two' },
+      ],
+      options: [{ id: 'o1', text: 'one' }, { id: 'o2', text: 'two' }],
+    },
+  };
+  assert.equal(gradeItem(question, { format: 'mc', answer: {} }), false);
+  assert.equal(gradeItem(question, { format: 'mc', answer: { r1: 'o1' } }), false);
+  assert.equal(gradeItem(question, { format: 'mc', answer: { r1: 'o1', r2: 'o1' } }), false);
+  assert.equal(gradeItem(question, { format: 'mc', answer: { r1: 'o1', r2: 'o2' } }), true);
+  assert.equal(gradeItem(question, { format: 'mc', answer: '' }), false);
+  assert.equal(gradeItem(bank.questions.find(q => q.id === 'IM01-Q1'), { format: 'mc', answer: {} }), false);
+});
+
+test('matching picks count as answered only after at least one row has a selection', () => {
+  assert.equal(answeredCount([{ answer: {} }, { answer: { r1: '' } }]), 0);
+  assert.equal(answeredCount([{ answer: { r1: 'o1' } }, { answer: { r1: '', r2: 'o2' } }]), 2);
+  assert.equal(countsTowardProgress({ answer: {}, result: true }), false);
+  assert.equal(countsTowardProgress({ answer: { r1: '' }, result: false }), false);
+  assert.equal(countsTowardProgress({ answer: { r1: 'o1' }, result: false }), true);
+  assert.equal(countsTowardProgress({ answer: { r1: 'o1' }, result: null }), false);
 });

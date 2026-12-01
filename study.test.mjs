@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { DAY, binOf, gradeWritten, newProgress, nextCheckIn, nextLearn,
-  overrideAnswer, readProgress, recordAnswer, saveCheckIn } from './study.mjs';
+  archiveQuestion, availableUnit, isArchived, overrideAnswer, readProgress, recordAnswer,
+  restoreQuestion, saveCheckIn } from './study.mjs';
 
 const bank = JSON.parse(gunzipSync(await readFile(new URL('./BIOL2302_Questions.json.gz',import.meta.url))).toString('utf8'));
 const q = (id, unitId, conceptId, number) => ({ id, unitId, conceptId, number });
@@ -155,6 +156,46 @@ test('progress saved by earlier versions of the app still loads (logins survive 
   assert.equal(p.records.A1.misses,2);
   assert.deepEqual(p.starred,{});
   assert.deepEqual(p.saved,[]);
+  assert.deepEqual(p.archived,{});
+});
+
+test('archiving persists per progress record and restoring keeps answer and star data', () => {
+  const p = newProgress();
+  recordAnswer(p,cards[0],true,'fr',true,now);
+  p.starred.A1 = now + 1;
+  const savedRecord = structuredClone(p.records.A1);
+  const savedStar = p.starred.A1;
+
+  assert.equal(archiveQuestion(p,'A1',now + 2),true);
+  assert.equal(isArchived(p,'A1'),true);
+  const reopened = readProgress(JSON.stringify(p));
+  assert.equal(isArchived(reopened,'A1'),true);
+  assert.deepEqual(reopened.records.A1,savedRecord);
+  assert.equal(reopened.starred.A1,savedStar);
+  assert.equal(restoreQuestion(reopened,'A1'),true);
+  assert.equal(isArchived(reopened,'A1'),false);
+  assert.deepEqual(reopened.records.A1,savedRecord);
+  assert.equal(reopened.starred.A1,savedStar);
+  assert.equal(restoreQuestion(reopened,'A1'),false);
+});
+
+test('archived questions are isolated per progress and omitted from Learn and check-ins', () => {
+  const first = newProgress();
+  const second = newProgress();
+  archiveQuestion(first,'A1',now);
+  assert.equal(isArchived(first,'A1'),true);
+  assert.equal(isArchived(second,'A1'),false);
+  assert.equal(availableUnit(sample,first),'A');
+  assert.equal(nextLearn(sample,first,{unitId:'A',now,ahead:true})?.id,'A2');
+  assert.equal(nextCheckIn(sample,first),null);
+
+  recordAnswer(first,cards[1],true,'mc',true,now);
+  assert.equal(availableUnit(sample,first),'B');
+  assert.equal(nextCheckIn(sample,first)?.id,'A');
+
+  const fullyArchived = newProgress();
+  archiveQuestion(fullyArchived,'A1',now);
+  assert.equal(nextCheckIn({ units:[{id:'A'}], questions:[cards[0]] },fullyArchived),null);
 });
 
 test('storage key names stay fixed so existing users and progress are found after updates', async () => {
