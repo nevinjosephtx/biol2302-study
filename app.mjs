@@ -258,7 +258,7 @@ function renderSummary() {
     const game = view.match?.game;
     const state = game ? ` · ${game.matched.length} of ${game.round.pairs.length} matched` : '';
     el.innerHTML = `<div class="summary"><p><strong>Match</strong>${state}</p>
-      <p>Each wrong pair adds 1 second · practice only, your bins don't change</p></div>`;
+      <p>Untimed · practice only, your bins don't change</p></div>`;
     return;
   }
   if (view.mode === 'browse') {
@@ -1048,8 +1048,7 @@ function renderTestReport(t) {
   }))));
 }
 
-// Match: pair short prompts with their answers against the clock. Never writes saved progress.
-let matchClock = null;
+// Match: pair short prompts with their answers (untimed, per owner: no timed modes). Never writes saved progress.
 
 function openMatch() {
   view.mode = 'match';
@@ -1094,7 +1093,7 @@ function renderMatch() {
       <h2 id="question-heading" tabindex="-1">${game.finishedAt ? 'Round complete' : 'Match each question to its answer'}</h2>
       <div class="row guide-head">${chapterSelect}
         <button type="button" class="button" id="match-new">${game.finishedAt ? 'Play again' : 'New round'}</button>
-        <span class="muted" role="status">${game.finishedAt ? '' : `<span id="match-clock">0</span> s · ${game.mistakes} wrong`}</span>
+        <span class="muted" role="status">${game.finishedAt ? '' : `${game.matched.length} of ${game.round.pairs.length} matched · ${game.mistakes} wrong`}</span>
       </div>
       ${game.finishedAt ? matchResultMarkup(game, byPair) : `<div class="match-board">
         <div class="match-col" role="group" aria-label="Questions">${game.round.prompts.map(id => tile('prompt', id, byPair.get(id).prompt)).join('')}</div>
@@ -1113,23 +1112,13 @@ function renderMatch() {
     openBrowse(byId.get(b.dataset.open));
     $('#question-heading')?.focus();
   }));
-  clearInterval(matchClock);
-  if (!game.finishedAt) {
-    const tick = () => {
-      const clock = $('#match-clock');
-      if (!clock) return clearInterval(matchClock);
-      clock.textContent = String(Math.floor((Date.now() - game.startedAt) / 1000) + game.mistakes);
-    };
-    tick();
-    matchClock = setInterval(tick, 1000);
-  }
 }
 
 function matchResultMarkup(game, byPair) {
-  const { seconds, mistakes, missedIds } = matchScore(game);
+  const { mistakes, missedIds } = matchScore(game);
   const missed = missedIds.map(id => byPair.get(id));
-  const penalty = mistakes ? ` (+${mistakes} s)` : '';
-  return `<p class="prompt">${seconds} seconds · ${mistakes} wrong${penalty}</p>
+  const total = game.round.pairs.length;
+  return `<p class="prompt">${total} of ${total} matched · ${mistakes} wrong attempt${mistakes === 1 ? '' : 's'}</p>
     ${missed.length ? `<h3>Worth another look</h3>
       <ul class="guide-list">${missed.map(p => `<li><p>${esc(p.prompt)} → <strong>${esc(p.answer)}</strong></p>
         <button type="button" class="button subtle" data-open="${p.id}">Open ${p.id}</button></li>`).join('')}</ul>`

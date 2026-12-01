@@ -82,7 +82,7 @@ export function pickTile(board, side, id, now = Date.now()) {
   return { game: state, selected: null, wrong: correct ? null : [promptId, answerId] };
 }
 
-// Each mistake adds a 1-second penalty, as in Knowt Match.
+// Round result. The UI shows matches and mistakes only (no timed modes); seconds is kept for tests/analytics.
 export function matchScore(state) {
   const seconds = ((state.finishedAt ?? state.startedAt) - state.startedAt) / 1000 + state.mistakes;
   return { seconds: Math.round(seconds * 10) / 10, mistakes: state.mistakes, missedIds: state.missedIds };
