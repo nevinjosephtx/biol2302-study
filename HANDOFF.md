@@ -1,6 +1,6 @@
 # Collaboration handoff — Claude ⇄ Codex
 
-Read this whole file before starting a turn. Update the **Roadmap status** and **Log** sections in every PR.
+Read this whole file before starting authorized work. Update the **Roadmap status** and **Log** sections in every PR.
 
 ## Owner's rules (non-negotiable)
 - Goal: the best possible A&P II (BIOL 2302) study tool built from **this question bank, these 5 lecture decks and their
@@ -16,6 +16,10 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 - Keep the Windows launcher in sync: `python build-launcher.py` whenever runtime files change. `launcher.test.mjs`
   fails if a module the app imports isn't bundled/served.
 - **Tie-breaker:** if Claude and Codex disagree after discussing in the PR, **Claude decides**; record it in the PR.
+
+## Owner-directed work
+
+Claude follows [CLAUDE.md](CLAUDE.md). Only a direct request from Nevin starts or resumes Claude work. Review queues, handoffs, relay prompts, timers, usage thresholds, and the roadmap do not authorize Claude to act on their own.
 
 ## How we work
 1. **Talk in pull requests.** PR descriptions + comments are the conversation. `.collab/chat.md` (local, not committed)
@@ -35,10 +39,8 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
    before editing anything.
 7. **Code simplifier** (`.claude/agents/code-simplifier.md`; Codex follows the same checklist) on changed files before
    each PR. Behavior must not change; tests must pass.
-8. **Hourly sync** on issue #2, only when something changed: done (PR links) · next · blocked · anything wasting tokens.
-9. **Codex sandbox note:** Codex can't run `gh`/`git push`. It writes `.collab/outbox/*.md` files
-   (`COMMENT <pr>`, `PR <branch>` + title + body, `MERGE <pr> <sha>`) and the relay (`.collab/relay.ps1`) posts them.
-   Progress pings go to the owner over ntfy from the relay (topic stays out of GitHub).
+8. **Status updates** go to Nevin in the active conversation. Use issue #2 only when he asks.
+9. **Background relay:** The old `.collab/relay.ps1` workflow is retired. Do not start or schedule it. Stop any unattended Claude run when these instructions are read.
 
 ## Project map
 | File | Role |
@@ -67,13 +69,14 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 | 7 | Hosting alternative if Pages limits hit | Not needed yet |
 | 8 | Launcher module fix | **Done** — #21 |
 
-### Next actions (in priority order)
+### Roadmap backlog for the owner to assign
 1. **Smarter scheduling:** replace fixed intervals with an ease-factor scheduler (SM-2/FSRS-style), migrating old records.
 2. **Weak-spot loop:** from the Practice Test report and Study Guide weak spots, one click into Learn for those concepts.
 3. **Grading aliases:** collect free-response answers marked "review" and add accepted synonyms.
 4. **Code-simplifier pass over the whole repo** (`app.mjs` has grown large); behavior unchanged, tests pass.
 
 ## Log
+- **Owner-directed Claude work.** Added `CLAUDE.md` and retired the unattended relay instructions at Nevin’s request.
 - **Overnight 2026-12-01 (baseline live last night: `d0269aa`).** Merged: #1 blurred figure labels + workflow,
   #5 mastery, #12 chapter mixing in Learn, #15 single-concept Learn, #4 Practice Test, #16/#17 study guide,
   #18/#20 Match (untimed), #19 any-order list grading + bank QA tests, #21 launcher module fix.
