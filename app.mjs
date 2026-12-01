@@ -4,6 +4,7 @@ import {
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
 import { openVideo } from './player.mjs';
+import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 
 const $ = selector => document.querySelector(selector);
@@ -18,6 +19,7 @@ const usersKey = 'biol2302-study-users-v1';
 const userStoreKey = id => legacyKey + ':user:' + id;
 let storeKey = null;
 let currentUser = null;
+let learnSession = null;
 const binLabels = { default:'Default', correct:'Correct', flagged:'Starred + Incorrect' };
 const CARD_BINS = new Set(['correct','flagged']);
 const imageModeKey = 'biol2302-study-image-mode';
@@ -127,9 +129,11 @@ function openSaved() {
 function openLearn({ exclude = null, ahead = false } = {}) {
   view.mode = 'learn';
   view.savedView = false;
-  view.checkIn = nextCheckIn(data, progress);
-  const question = view.checkIn ? null : nextLearn(data, progress, {
+  const finished = learnSession && learnSessionStatus(learnSession) !== 'active';
+  view.checkIn = finished ? null : nextCheckIn(data, progress);
+  const question = finished || view.checkIn ? null : nextLearn(data, progress, {
     exclude, ahead, unitId: view.learnUnit || null,
+    shouldDefer: learnSession ? id => shouldDeferLearnQuestion(learnSession, id) : null,
   });
   initQuestion(question);
   render();
@@ -228,7 +232,10 @@ function renderSummary() {
     `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
   el.innerHTML = `<div class="summary">
     <p><strong>${mastered} / ${data.questions.length} mastered</strong>${activeInfo}</p>
+    ${learnSession ? `<p role="status">Session: ${learnSession.correctIds.size}/${learnSession.goal} cards correct · ${learnSession.attempts}/${learnSession.goal * 3} attempts</p>` : ''}
     <div class="learn-controls">
+      <label class="visually-hidden" for="learn-goal">Learn session goal</label>
+      <select id="learn-goal">${opts([['','No session goal'],['10','Learn 10 cards'],['20','Learn 20 cards'],['30','Learn 30 cards']], String(learnSession?.goal ?? ''))}</select>
       <label class="visually-hidden" for="learn-unit">Learn unit</label>
       <select id="learn-unit">${opts([['','All chapters'],...data.chapters.map(c => [c.id,`Ch ${c.number} · ${c.name}`])],view.learnUnit)}</select>
       <label class="visually-hidden" for="learn-format">Learn answer format</label>
@@ -240,6 +247,11 @@ function renderSummary() {
     $('#unit-filter').value = view.filter;
     openLearn();
     $('#learn-unit')?.focus();
+  });
+  $('#learn-goal').addEventListener('change', event => {
+    learnSession = event.target.value ? startLearnSession(Number(event.target.value)) : null;
+    openLearn();
+    $('#learn-goal')?.focus();
   });
   $('#learn-format').addEventListener('change', event => {
     view.learnFormat = event.target.value;
@@ -286,6 +298,19 @@ function renderCheckIn(u) {
 
 function renderEmpty() {
   const studying = view.mode === 'learn';
+  const sessionStatus = studying && learnSession && learnSessionStatus(learnSession);
+  if (sessionStatus && sessionStatus !== 'active') {
+    $('#surface').innerHTML = `<article class="sheet notice">
+      <h2 id="question-heading" tabindex="-1">${sessionStatus === 'goal-reached' ? 'Session goal reached' : 'Session attempt limit reached'}</h2>
+      <button type="button" id="restart-learn" class="button primary">Start another session</button>
+    </article>`;
+    $('#restart-learn').addEventListener('click', () => {
+      learnSession = startLearnSession(learnSession.goal);
+      openLearn();
+      $('#question-heading')?.focus();
+    });
+    return;
+  }
   const scope = view.learnUnit ? data.questions.filter(q => q.unitId === view.learnUnit) : data.questions;
   const nextDates = scope.map(q => progress.records[q.id]?.dueAt).filter(d => d > Date.now());
   const next = nextDates.length ? new Date(Math.min(...nextDates)).toLocaleString([],{
@@ -612,6 +637,7 @@ function renderQuestion(q) {
     view.response = { correct };
     if (correct !== null) {
       recordAnswer(progress,q,correct,view.format,fromLearn);
+      if (fromLearn && learnSession) recordLearnSessionAnswer(learnSession, q.id, correct);
       save();
     }
     render();
@@ -714,6 +740,7 @@ function userStats(user) {
 }
 
 function useUser(user) {
+  learnSession = null;
   currentUser = user;
   storeKey = userStoreKey(user.id);
   try {
