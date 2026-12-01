@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { buildTest, gradeItem, testReport } from './practice.mjs';
+import { buildTest, countsTowardProgress, gradeItem, testReport } from './practice.mjs';
+
+test('only graded, non-blank answers count toward saved progress', () => {
+  assert.equal(countsTowardProgress({ answer: '', result: false }), false);
+  assert.equal(countsTowardProgress({ answer: '  ', result: false }), false);
+  assert.equal(countsTowardProgress({ answer: 'some text', result: null }), false);
+  assert.equal(countsTowardProgress({ answer: 'b', result: false }), true);
+  assert.equal(countsTowardProgress({ answer: 'some text', result: true }), true);
+});
 
 const bank = JSON.parse(gunzipSync(await readFile(new URL('./BIOL2302_Questions.json.gz', import.meta.url))).toString('utf8'));
 const byId = new Map(bank.questions.map(q => [q.id, q]));

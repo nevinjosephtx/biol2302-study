@@ -3,7 +3,7 @@ import {
   missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, saveCheckIn,
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
-import { TEST_SIZES, buildTest, gradeItem, testReport } from './practice.mjs';
+import { TEST_SIZES, buildTest, countsTowardProgress, gradeItem, testReport } from './practice.mjs';
 import { openVideo } from './player.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
@@ -769,7 +769,8 @@ function renderTestSetup() {
       <p class="eyebrow">Practice test</p>
       <h2 id="question-heading" tabindex="-1">Build a practice test</h2>
       <p class="checkin-help">Questions are spread across as many concepts as possible. You get no feedback until you
-        finish; then you see your score by chapter and your weakest concepts. Your answers also count toward your bins.</p>
+        finish; then you see your score by chapter and your weakest concepts. Answered questions also count toward
+        your bins; skipped ones only count in the score.</p>
       <form id="test-form">
         <fieldset class="topic-list">
           <legend>Chapters (leave all unchecked for every chapter)</legend>
@@ -859,7 +860,7 @@ function finishTest(t) {
   for (const item of t.items) {
     const q = byId.get(item.id);
     item.result = gradeItem(q, item);
-    if (item.result !== null) recordAnswer(progress, q, item.result, item.format, false);
+    if (countsTowardProgress(item)) recordAnswer(progress, q, item.result, item.format, false);
   }
   save();
   t.done = true;

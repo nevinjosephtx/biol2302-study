@@ -60,6 +60,10 @@ export function gradeItem(question, item) {
   return grade === 'review' ? null : grade === 'correct';
 }
 
+// Only graded, non-blank answers change saved progress. A skipped question still counts as
+// incorrect in the score, but it is not proof the student got it wrong, so it stays out of the bins.
+export const countsTowardProgress = item => Boolean(item.answer.trim()) && typeof item.result === 'boolean';
+
 export function testReport(data, items) {
   const byId = new Map(data.questions.map(q => [q.id, q]));
   const chapters = new Map();
