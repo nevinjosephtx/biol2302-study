@@ -16,6 +16,7 @@ files = (
     "study.mjs",
     "learn-session.mjs",
     "practice.mjs",
+    "guide.mjs",
     "player.mjs",
     "youtube.mjs",
     "video.html",

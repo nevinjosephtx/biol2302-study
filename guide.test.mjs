@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { chapterGuide, conceptStatus, pairChapter } from './guide.mjs';
+import { chapterGuide, conceptStatus, pairChapter, practiceQuestionId } from './guide.mjs';
 import { newProgress, recordAnswer, toggleStar } from './study.mjs';
 
 const q = (id, conceptId, chapterId, page, extra = {}) => ({
@@ -74,4 +74,15 @@ test('guide builds for every chapter of the real bank and never changes progress
   }
   assert.equal(concepts, new Set(bank.questions.map(x => x.conceptId)).size);
   assert.equal(JSON.stringify(progress), before);
+});
+
+test('practice picks the question wrong last time, then the most missed, then bank order', () => {
+  const progress = newProgress();
+  const concept = { questionIds: ['x1', 'x2', 'x3'] };
+  assert.equal(practiceQuestionId(progress, concept), 'x1');
+  progress.records.x2 = { status: 'correct', misses: 4 };
+  assert.equal(practiceQuestionId(progress, concept), 'x2');
+  progress.records.x3 = { status: 'incorrect', misses: 1 };
+  assert.equal(practiceQuestionId(progress, concept), 'x3');
+  assert.deepEqual(concept.questionIds, ['x1', 'x2', 'x3']);
 });
