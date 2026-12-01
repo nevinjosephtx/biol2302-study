@@ -124,6 +124,10 @@ export function overrideAnswer(progress, question, correct, now = Date.now()) {
 const IRREGULAR_PLURALS = new Map([
   ['mitochondria', 'mitochondrion'], ['bronchi', 'bronchus'], ['alveoli', 'alveolus'],
   ['nuclei', 'nucleus'], ['vertebrae', 'vertebra'], ['cilia', 'cilium'],
+  ['testes', 'testis'], ['gases', 'gas'], ['axes', 'axis'], ['vertices', 'vertex'],
+  ['analyses', 'analysis'],
+  // Same in singular and plural, so the -ies rule must not touch them.
+  ['series', 'series'], ['species', 'species'],
 ]);
 
 // Singular of one word, applied to both key and reply: "cells" and "cell", "tubes" and "tube",
@@ -132,7 +136,7 @@ function singular(word) {
   if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
   if (word.length <= 3) return word;
   if (/[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
-  if (/(?:[nr]uses|sses|ches|shes|xes|zes)$/.test(word)) return word.slice(0, -2);
+  if (/(?:[nr]uses|sses|ches|shes|xes)$/.test(word)) return word.slice(0, -2);
   if (!word.endsWith('s') || /(?:ss|us|is)$/.test(word)) return word;
   return word.slice(0, -1);
 }
@@ -144,9 +148,10 @@ export function normalize(text) {
     .replace(/\b(centimeters|millimeters|milliliters)\b/g, word => ({centimeters:'cm',millimeters:'mm',milliliters:'ml'})[word])
     .replace(/\s*\bpercent\b/g, '%')
     .replace(/\s+%/g, '%')
-    .replace(/^(?:in|within) (?:the )?/, '')
-    // Drop "a", "an" and "the", but keep a lone capital letter such as the vitamin "A" in "A, D, E, K".
-    .replace(/(^|\s)(an?|the)(?=\s+(?!\p{L}(?:\s|$))\S)/gu, ' ')
+    // "the" always goes; "a"/"an" go unless they stand alone as a lone letter, as the vitamin "A" in "A, D, E, K".
+    .replace(/(^|\s)the(?=\s)/g, ' ')
+    .replace(/(^|\s)(an?)(?=\s+(?!\p{L}(?:\s|$))\S)/gu, ' ')
+    .replace(/^\s*(?:in|within)\s+/, '')
     .replace(/[^\p{L}\p{N}.%<>+-]+/gu, ' ')
     .replace(/(?<=\d)(?=[a-z])/g, ' ')
     .replace(/\bmm hg\b/g, 'mmhg')

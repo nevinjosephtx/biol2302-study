@@ -76,6 +76,33 @@ test('units and abbreviations: mmHg, percent, subscripts, RV and CA', () => {
   assert.equal(gradeWritten(synthetic(['Carbonic anhydrase (CA).']), 'Carbonic anhydrase'), 'correct');
 });
 
+test('"the" is always dropped, including before a single letter; "a" keeps a lone capital letter', () => {
+  assert.equal(gradeWritten(synthetic(['The A wave of contraction']), 'The A wave of contraction'), 'correct');
+  assert.equal(gradeWritten(synthetic(['The A wave of contraction']), 'A wave of contraction'), 'correct');
+  assert.equal(gradeWritten(synthetic(['The K']), 'K'), 'correct');
+  assert.equal(gradeWritten(synthetic(['The A prion']), 'a prion'), 'correct');
+  assert.equal(gradeWritten(synthetic(['In the lumen of the gastric gland']), 'the In the lumen of the gastric gland'), 'correct');
+  assert.equal(normalize('A, D, E, K'), normalize('A D E K'));
+  assert.notEqual(normalize('A, D, E, K'), normalize('D, E, K'));
+});
+
+test('plural and singular forms match for testes, gases, sizes, axes, vertices and analyses', () => {
+  assert.equal(normalize('testes'), normalize('testis'));
+  assert.equal(normalize('gases'), normalize('gas'));
+  assert.equal(normalize('sizes'), normalize('size'));
+  assert.equal(normalize('axes'), normalize('axis'));
+  assert.equal(normalize('vertices'), normalize('vertex'));
+  assert.equal(normalize('analyses'), normalize('analysis'));
+  assert.equal(gradeWritten(synthetic(['Testis']), 'testes'), 'correct');
+  assert.equal(gradeWritten(synthetic(['Analysis']), 'analyses'), 'correct');
+});
+
+test('series and species are the same singular and plural and are left alone', () => {
+  assert.equal(normalize('series'), 'series');
+  assert.equal(normalize('species'), 'species');
+  assert.equal(normalize('Species'), normalize('species'));
+});
+
 test('wrong sequences and wrong pairs grade incorrect, not review', () => {
   assert.equal(gradeWritten(byId('DG39-Q2'), 'high LDL and low HDL'), 'correct');
   assert.equal(gradeWritten(byId('DG39-Q2'), 'high HDL and low LDL'), 'incorrect');
