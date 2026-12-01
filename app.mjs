@@ -1238,8 +1238,23 @@ async function start() {
   if (window.matchMedia('(max-width: 650px)').matches) $('#chapter-panel').open = false;
   $('.top-inner').insertAdjacentHTML('beforeend', `<div class="who-now" id="who-now" hidden>
     <span class="who-label">Studying as <strong id="who-name"></strong></span>
+    <button type="button" id="export-progress">Export progress</button>
     <button type="button" id="switch-user">Switch user</button></div>`);
   await chooseUser();
+  $('#export-progress').addEventListener('click', () => {
+    if (!currentUser || !progress) return;
+    const backup = new Blob([JSON.stringify({ format: 'biol2302-progress', version: 1, progress }, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(backup);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'biol2302-progress.json';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   $('#switch-user').addEventListener('click', async () => {
     save();
     await chooseUser();
