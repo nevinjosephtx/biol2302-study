@@ -19,7 +19,7 @@ export function defaultPace(day = 0) {
 }
 
 export function newProgress() {
-  return { version: PROGRESS_VERSION, turn: 0, records: {}, learned: {}, focus: {}, completedCheckIns: {}, starred: {}, saved: [], pace: defaultPace() };
+  return { version: PROGRESS_VERSION, turn: 0, records: {}, learned: {}, focus: {}, completedCheckIns: {}, starred: {}, saved: [], pace: defaultPace(), archived: {} };
 }
 
 // Local calendar day as an integer (yyyymmdd), so "today's" new-card count resets at local midnight.
@@ -54,6 +54,7 @@ export function readProgress(raw) {
       saved.starred ??= {};
       saved.saved = Array.isArray(saved.saved) ? saved.saved : [];
       saved.pace = isPace(saved.pace) ? saved.pace : defaultPace();
+      saved.archived ??= {};
       for (const id of Object.keys(saved.records)) {
         saved.records[id] = migrateRecord(saved.records[id]);
         const last = saved.records[id]?.last;
@@ -65,6 +66,24 @@ export function readProgress(raw) {
     // Start a new local record if the browser's old copy cannot be read.
   }
   return newProgress();
+}
+
+// Archived questions stay out of normal study lists while preserving every
+// answer, learning, star, and saved-slide record for a later restore.
+export function isArchived(progress, id) {
+  return Boolean(progress.archived?.[id]);
+}
+
+export function archiveQuestion(progress, id, now = Date.now()) {
+  progress.archived ??= {};
+  progress.archived[id] = now;
+  return true;
+}
+
+export function restoreQuestion(progress, id) {
+  if (!isArchived(progress, id)) return false;
+  delete progress.archived[id];
+  return true;
 }
 
 // Latest answer status of a question: 'default' (never answered), 'correct' or 'incorrect'.
@@ -242,7 +261,7 @@ function singular(word) {
 export function normalize(text) {
   const trimmed = text.normalize('NFKC').toLowerCase().trim().replace(/\.$/, '').trim();
   return trimmed
-    .replace(/[−–]/g, '-')
+    .replace(/[--]/g, '-')
     .replace(/\b(centimeters|millimeters|milliliters)\b/g, word => ({centimeters:'cm',millimeters:'mm',milliliters:'ml'})[word])
     .replace(/\s*\bpercent\b/g, '%')
     .replace(/\s+%/g, '%')
@@ -272,7 +291,7 @@ const aliases = new Map([
   ['trachea', ['windpipe']],
   ['three', ['3']],
   ['75%', ['75 percent', '75']],
-  ['200 helper t cells/mm³', ['200', '200 cells/mm3', '200 helper t cells per cubic millimeter']],
+  ['200 helper t cells/mm3', ['200', '200 cells/mm3', '200 helper t cells per cubic millimeter']],
   ['3600 ml', ['3,600 mL', '3.6 L', '3600']],
   ['200 mg/dl', ['200', '200 milligrams per deciliter']],
 ]);
@@ -282,7 +301,7 @@ function answerForms(answer) {
   const plain = clean.replace(/\s*\([^)]*\)$/, '').trim();
   const match = clean.match(/\(([^)]+)\)$/);
   const forms = [clean, plain];
-  if (match && /^[A-Z][A-Z\d +/−-]{1,10}$/.test(match[1])) forms.push(match[1]);
+  if (match && /^[A-Z][A-Z\d +/--]{1,10}$/.test(match[1])) forms.push(match[1]);
   for (const key of [clean.toLowerCase(), plain.toLowerCase()]) {
     forms.push(...(aliases.get(key) ?? []));
   }
@@ -369,7 +388,8 @@ export function gradeWritten(question, input) {
 }
 
 export function availableUnit(data, progress) {
-  return data.units.find(u => data.questions.some(q => q.unitId === u.id && !progress.learned[q.id]))?.id ?? null;
+  return data.units.find(u => data.questions.some(q => q.unitId === u.id
+    && !isArchived(progress, q.id) && !progress.learned[q.id]))?.id ?? null;
 }
 
 // A check-in is offered once every question of a chapter has had its first pass in Learn.
@@ -378,7 +398,8 @@ export function nextCheckIn(data, progress) {
   const groups = data.chapters ?? data.units.filter(u => u.id !== 'INT');
   return groups.find(g => {
     if (progress.completedCheckIns[g.id]) return false;
-    const questions = data.questions.filter(q => (q.chapterId ?? q.unitId) === g.id);
+    const questions = data.questions.filter(q => (q.chapterId ?? q.unitId) === g.id
+      && !isArchived(progress, q.id));
     return questions.length > 0 && questions.every(q => progress.learned[q.id]);
   }) ?? null;
 }
@@ -409,6 +430,7 @@ export function nextLearn(data, progress, { unitId = null, conceptId = null, exc
   const boostNew = pace.reviewsSinceNew >= REVIEWS_PER_NEW && pace.newToday < DAILY_NEW_TARGET;
   const candidates = [];
   for (const q of data.questions) {
+    if (isArchived(progress, q.id)) continue;
     if (conceptId && q.conceptId !== conceptId) continue;
     if (skipIds.has(q.id) || (unitId && q.unitId !== unitId && q.chapterId !== unitId)) continue;
     const justAnswered = excluded.has(q.id) ? 1 : 0;
@@ -455,7 +477,8 @@ export function levelCounts(progress, questions) {
 }
 
 export function chapterStats(data, progress, chapterId) {
-  const qs = data.questions.filter(q => (q.chapterId ?? q.unitId) === chapterId);
+  const qs = data.questions.filter(q => (q.chapterId ?? q.unitId) === chapterId
+    && !isArchived(progress, q.id));
   let answered = 0, correct = 0, mastered = 0, misses = 0;
   for (const q of qs) {
     const r = progress.records[q.id];
@@ -472,8 +495,8 @@ export function chapterStats(data, progress, chapterId) {
 // Concepts offered at a chapter's check-in: those with a question in that chapter (chapterId, else unitId).
 export function unitTopicStats(data, progress, chapterId) {
   return data.concepts.filter(c => data.questions.some(q => q.conceptId === c.id
-    && (q.chapterId ?? q.unitId) === chapterId)).map(c => {
-    const questions = data.questions.filter(q => q.conceptId === c.id);
+    && (q.chapterId ?? q.unitId) === chapterId && !isArchived(progress, q.id))).map(c => {
+    const questions = data.questions.filter(q => q.conceptId === c.id && !isArchived(progress, q.id));
     const misses = questions.reduce((n,q) => n + (progress.records[q.id]?.misses ?? 0), 0);
     const mastered = questions.filter(q => progress.records[q.id]?.mastered).length;
     return { ...c, misses, mastered };

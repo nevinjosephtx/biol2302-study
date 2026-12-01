@@ -1,6 +1,7 @@
 // Practice test (Knowt-style): pick chapters, a length and a format, answer every question
 // without feedback, then get one score report by chapter and by concept.
 import { gradeWritten } from './study.mjs';
+import { formatFor, matchResult } from './decks.mjs';
 
 export const TEST_SIZES = [10, 20, 30, 50];
 
@@ -48,13 +49,24 @@ export function buildTest(data, { chapterIds = [], count = 20, format = 'mixed',
     if (format !== 'mixed') return format;
     return i % 3 === 2 ? 'fr' : 'mc';
   };
-  return picked.map((q, i) => ({ id: q.id, format: formatAt(i), answer: '', result: undefined }));
+  // A question that does not allow free response is never given 'fr' (see decks.mjs answerModes).
+  return picked.map((q, i) => ({ id: q.id, format: formatFor(q, formatAt(i)), answer: '', result: undefined }));
 }
+
+// A string answer (mc choice id or written text) or a match picks object ({rowId: optionId}).
+const hasAnswer = answer => {
+  if (typeof answer === 'string') return Boolean(answer.trim());
+  return Boolean(answer) && typeof answer === 'object' && Object.values(answer).some(Boolean);
+};
 
 // true = correct, false = incorrect (blank answers count as incorrect),
 // null = a written answer that needs the student to compare it with the model answer.
 export function gradeItem(question, item) {
-  if (!item.answer.trim()) return false;
+  if (question.kind === 'match') {
+    return hasAnswer(item.answer) ? matchResult(question, item.answer).correct : false;
+  }
+  if (!hasAnswer(item.answer)) return false;
+  if (typeof item.answer !== 'string') return false;
   if (item.format === 'mc') return item.answer === question.multipleChoice.correctChoiceId;
   const grade = gradeWritten(question, item.answer);
   return grade === 'review' ? null : grade === 'correct';
@@ -62,16 +74,18 @@ export function gradeItem(question, item) {
 
 // Only graded, non-blank answers change saved progress. A skipped question still counts as
 // incorrect in the score, but it is not proof the student got it wrong, so it stays out of the bins.
-export const countsTowardProgress = item => Boolean(item.answer.trim()) && typeof item.result === 'boolean';
+export const countsTowardProgress = item => hasAnswer(item.answer) && typeof item.result === 'boolean';
 
 // Number of answers that were typed as free response and still need the student to mark them.
-export const answeredCount = items => items.filter(item => item.answer.trim()).length;
+export function answeredCount(items) {
+  return items.filter(item => hasAnswer(item.answer)).length;
+}
 
 // Headline for the results page. While written answers are pending, the score is not final.
 export function testHeadline(report) {
   return report.pending
     ? `${report.correct} correct, ${report.pending} to mark`
-    : `${report.correct} / ${report.total} correct · ${report.percent}%`;
+    : `${report.correct} / ${report.total} correct � ${report.percent}%`;
 }
 
 // Concepts with at least one wrong or skipped answer, weakest first. Pending answers are not wrong.
@@ -83,7 +97,6 @@ export function testReport(data, items) {
   const byId = new Map(data.questions.map(q => [q.id, q]));
   const chapters = new Map();
   const concepts = new Map();
-  // "incorrect" counts wrong and skipped answers. Pending (null) answers are neither correct nor incorrect yet.
   const tally = (map, key, base, result) => {
     if (!map.has(key)) map.set(key, { ...base, correct: 0, incorrect: 0, total: 0, pending: 0 });
     const row = map.get(key);
@@ -102,7 +115,7 @@ export function testReport(data, items) {
     const concept = data.concepts.find(c => c.id === q.conceptId);
     tally(concepts, q.conceptId, { id: q.conceptId, title: concept?.title ?? q.title, chapterId: q.chapterId }, item.result);
   }
-  // Share correct among graded answers only, so a pending answer does not lower a concept's rate.
+  // A pending written answer does not lower a concept's rate until it has been marked.
   const rate = row => (row.total - row.pending ? row.correct / (row.total - row.pending) : 1);
   return {
     total: items.length,
@@ -112,6 +125,7 @@ export function testReport(data, items) {
     chapters: [...chapters.values()].sort((a, b) => a.number - b.number),
     // Weakest first: lowest share correct, then the concepts with the most wrong or skipped answers.
     concepts: [...concepts.values()].sort((a, b) => rate(a) - rate(b)
+      || a.pending - b.pending
       || b.incorrect - a.incorrect || a.id.localeCompare(b.id)),
   };
 }

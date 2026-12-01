@@ -9,7 +9,8 @@ const src = readFileSync(new URL('./app.mjs', import.meta.url), 'utf8');
 const start = src.indexOf('// Before answering, figures use');
 const end = src.indexOf('// Enlarge, reveal and picture-mode controls');
 assert.ok(start > 0 && end > start, 'figure section markers found in app.mjs');
-const section = src.slice(start, end);
+const pictureHelpers = src.slice(src.indexOf('const hasPicture ='), src.indexOf('\n', src.indexOf('const pictureRequired =')));
+const section = pictureHelpers + '\n' + src.slice(start, end);
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',

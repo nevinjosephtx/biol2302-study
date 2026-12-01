@@ -17,8 +17,15 @@ files = (
     "learn-session.mjs",
     "practice.mjs",
     "guide.mjs",
+    "player.mjs",
+    "youtube.mjs",
+    "video.html",
+    "video.mjs",
     "slides.mjs",
+    "decks.mjs",
+    "video-references.mjs",
     "BIOL2302_Questions.json.gz",
+    "AP2_Concept_Deck.json.gz",
 )
 archive = io.BytesIO()
 with ZipFile(archive, "w") as payload:
