@@ -4,7 +4,11 @@ A local study app for the Immune, Respiratory, Urinary, Digestive, and Reproduct
 
 ## Start on Windows
 
-Download the ZIP, open its folder in Windows File Explorer, and double-click **Start Study App.cmd**. The launcher includes the whole app and can run directly from the ZIP or on its own.
+**[Download the Windows launcher](https://github.com/nevinjosephtx/biol2302-study/raw/refs/heads/main/Start%20BIOL%202302%20Study%20App.cmd)**
+
+When the download finishes, double-click **Start BIOL 2302 Study App.cmd**. The file contains the complete app and question bank. You can keep it in Downloads or move it to your desktop.
+
+If you prefer the full repository, [download the latest ZIP](https://github.com/nevinjosephtx/biol2302-study/archive/refs/heads/main.zip) and double-click **Start BIOL 2302 Study App.cmd** inside it in Windows File Explorer. Replace any earlier copy named **Start Study App.cmd** with the new launcher.
 
 The launcher opens [http://127.0.0.1:4173](http://127.0.0.1:4173), using Chrome when installed. Keep the launcher window open while studying, and close it when finished. The launcher uses Windows PowerShell, so it requires no additional packages or administrator setup.
 

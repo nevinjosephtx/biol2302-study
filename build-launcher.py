@@ -6,7 +6,7 @@ import io
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 root = Path(__file__).resolve().parent
-launcher = root / "Start Study App.cmd"
+launcher = root / "Start BIOL 2302 Study App.cmd"
 marker = b"# BUNDLE START"
 prefix = launcher.read_bytes().split(marker, 1)[0]
 files = (
