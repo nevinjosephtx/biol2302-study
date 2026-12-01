@@ -40,7 +40,7 @@ export function embedUrl(video, origin) {
 export function watchUrl(video) {
   const url = new URL('https://www.youtube.com/watch');
   url.searchParams.set('v', video.id);
-  if (video.startSeconds) url.searchParams.set('t', video.startSeconds + 's');
+  url.searchParams.set('t', (video.startSeconds ?? 0) + 's');   // always explicit, even 0s
   return url.toString();
 }
 

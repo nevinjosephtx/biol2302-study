@@ -24,7 +24,7 @@ test('every bank entry has both formats, a resolved figure reference or caption,
       const link = new URL(q.video.url);
       assert.equal(link.hostname,'www.youtube.com');
       assert.equal(link.searchParams.get('v'),q.video.id);
-      assert.equal(link.searchParams.get('t'),q.video.startSeconds ? q.video.startSeconds+'s' : null);
+      assert.equal(link.searchParams.get('t'),q.video.startSeconds+'s');
     }
   }
 });

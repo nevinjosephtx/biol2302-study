@@ -70,5 +70,11 @@ test('verified videos have a YouTube id, a whole-second start and a matching URL
     assert.match(video.id, /^[\w-]{11}$/, id);
     assert.ok(Number.isInteger(video.startSeconds) && video.startSeconds >= 0, `${id} start`);
     assert.ok(video.url.includes(video.id), `${id} url`);
+    assert.equal(new URL(video.url).searchParams.get('t'), video.startSeconds + 's', `${id} url must carry its timestamp`);
   }
+});
+
+test('every question links an English video at a timestamp (owner rule)', () => {
+  const without = questions.filter(q => !q.video).map(q => q.id);
+  assert.deepEqual(without, [], 'questions without a timestamped video');
 });
