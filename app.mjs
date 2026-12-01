@@ -1309,18 +1309,6 @@ function writeUsers(list) {
   }
 }
 
-function userStats(user) {
-  let p;
-  try { p = readProgress(localStorage.getItem(progressKeyFor(user))); } catch { p = readProgress(null); }
-  const counts = { correct:0, incorrect:0 };
-  for (const q of data.questions) {
-    if (isArchived(p, q.id)) continue;
-    const bin = binOf(p, q.id);
-    if (bin in counts) counts[bin] += 1;
-  }
-  return counts;
-}
-
 function useUser(user) {
   learnConcept = null;
   learnSession = null;
@@ -1351,13 +1339,9 @@ function chooseUser() {
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
     overlay.setAttribute('aria-labelledby', 'who-title');
-    const list = users.map(u => {
-      const s = userStats(u);
-      return `<button type="button" class="who-user" data-id="${esc(u.id)}">
+    const list = users.map(u => `<button type="button" class="who-user" data-id="${esc(u.id)}">
         <span class="who-avatar" aria-hidden="true">${esc(u.name.trim().charAt(0).toUpperCase() || '?')}</span>
-        <span><strong>${esc(u.name)}</strong>
-        <small>${s.correct} correct · ${s.incorrect} incorrect</small></span></button>`;
-    }).join('');
+        <span><strong>${esc(u.name)}</strong></span></button>`).join('');
     overlay.innerHTML = `<div class="who-card">
       <h2 id="who-title">Who’s studying?</h2>
       <p class="muted">Pick your name to continue where you left off, or create a new user.
@@ -1374,9 +1358,7 @@ function chooseUser() {
     </div>`;
     document.body.append(overlay);
     const done = user => {
-      overlay.classList.add('closing');
-      setTimeout(() => overlay.remove(), 180);
-      useUser(user);
+      overlay.remove();
       resolve(user);
     };
     overlay.querySelectorAll('.who-user').forEach(button => button.addEventListener('click', () => {
@@ -1417,7 +1399,33 @@ function readStoredDeck() {
   try { return localStorage.getItem(DECK_STORAGE_KEY); } catch { return null; }
 }
 
-// Switching deck: remember the user, drop any ?deck= in the address (it would win over the new choice), reload.
+function chooseDeck(preferred) {
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'who-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'deck-title');
+    overlay.innerHTML = `<div class="who-card">
+      <h2 id="deck-title">Choose a deck</h2>
+      <p class="muted">Each deck saves your progress separately.</p>
+      <div class="who-list">${DECKS.map(info => `
+        <button type="button" class="who-user" data-deck="${esc(info.key)}">
+          <span><strong>${esc(info.name)}</strong>
+          <small>${info.key === 'ap2' ? 'Questions in test-style formats' : 'The original set of practice questions'}</small></span>
+        </button>`).join('')}</div>
+    </div>`;
+    document.body.append(overlay);
+    const buttons = [...overlay.querySelectorAll('[data-deck]')];
+    buttons.forEach(button => button.addEventListener('click', () => {
+      overlay.remove();
+      resolve(button.dataset.deck);
+    }));
+    (buttons.find(button => button.dataset.deck === preferred) ?? buttons[0]).focus();
+  });
+}
+
+// Keep the current profile when switching decks from the header.
 function switchDeck(event) {
   try {
     save();
@@ -1425,29 +1433,32 @@ function switchDeck(event) {
     if (currentUser) sessionStorage.setItem(CONTINUE_USER_KEY, currentUser.id);
   } catch { $('#storage-warning').hidden = false; }
   const url = new URL(location.href);
-  url.searchParams.delete('deck');
+  url.searchParams.set('deck', event.target.value);
   history.replaceState(null, '', url);
   location.reload();
 }
 
 // After a deck switch the same user continues without the "Who's studying?" dialog.
-async function startUser() {
+function continuingUser() {
   let continueId = null;
   try {
     continueId = sessionStorage.getItem(CONTINUE_USER_KEY);
     sessionStorage.removeItem(CONTINUE_USER_KEY);
   } catch { /* no session storage: show the dialog */ }
-  const user = continueId ? readUsers().find(u => u.id === continueId) : null;
-  if (user) {
-    useUser(user);
-    return user;
-  }
-  return chooseUser();
+  return continueId ? readUsers().find(u => u.id === continueId) : null;
 }
 
 async function start() {
-  deck = deckInfo(pickDeck(location.search, readStoredDeck()));
+  const preferred = pickDeck(location.search, readStoredDeck());
+  const continuing = continuingUser();
+  const user = continuing ?? await chooseUser();
+  deck = deckInfo(continuing ? preferred : await chooseDeck(preferred));
   try { localStorage.setItem(DECK_STORAGE_KEY, deck.key); } catch { /* the choice only lasts this visit */ }
+  const url = new URL(location.href);
+  if (url.searchParams.has('deck')) {
+    url.searchParams.set('deck', deck.key);
+    history.replaceState(null, '', url);
+  }
   document.title = 'BIOL 2302 Study · ' + deck.name;
   data = await loadBank(deck);
   if (data.schemaVersion !== 1 || !data.questions.length) throw new Error('Invalid question data.');
@@ -1463,18 +1474,10 @@ async function start() {
       <select id="deck-select">${DECKS.map(d => `<option value="${d.key}" ${d.key === deck.key ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
     </label></div>`);
   $('#deck-select').addEventListener('change', switchDeck);
-  await startUser();
-  $('#switch-user').addEventListener('click', async () => {
+  useUser(user);
+  $('#switch-user').addEventListener('click', () => {
     save();
-    await chooseUser();
-    view.bin = 'default';
-    view.question = null;
-    view.checkIn = null;
-    view.test = null;
-    // The search belongs to the previous student's view: clear it with the box.
-    view.search = '';
-    $('#search-box').value = '';
-    openBrowse();
+    location.reload();
   });
   $('#unit-filter').insertAdjacentHTML('beforeend',
     data.chapters.map(c => `<option value="${c.id}">Ch ${c.number} · ${esc(c.name)}</option>`).join(''));
