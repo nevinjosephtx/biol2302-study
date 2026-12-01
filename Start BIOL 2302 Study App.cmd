@@ -158,6 +158,9 @@ function New-StudyRoutes {
         }
         $routes['/questions.json'] = @{Body = (Read-StudyBank $bundle); Mime = 'application/json; charset=utf-8'}
         foreach ($entry in $bundle.Entries) {
+            if ($entry.FullName -like '*.mjs' -and -not $routes.ContainsKey('/' + $entry.FullName)) { $routes['/' + $entry.FullName] = @{Body = (Read-StudyFile $bundle $entry.FullName); Mime = $scriptType} }
+        }
+        foreach ($entry in $bundle.Entries) {
             if ($entry.FullName -like 'slides/*.webp') { $routes['/' + $entry.FullName] = @{Body = (Read-StudyFile $bundle $entry.FullName); Mime = 'image/webp'} }
         }
     } finally {
