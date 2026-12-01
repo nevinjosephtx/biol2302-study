@@ -64,7 +64,7 @@ export async function openVideo(video, button) {
       doc.title = video.title;
       doc.body.style.margin = '0';
       doc.body.style.background = '#08151f';
-      const direct = new URL('/video.html',location.origin);
+      const direct = new URL('video.html',location.href);
       direct.searchParams.set('id',video.id);
       direct.searchParams.set('start',String(video.startSeconds ?? 0));
       const frame = doc.createElement('iframe');

@@ -9,7 +9,13 @@ const $all = selector => [...document.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[ch]);
-const storeKey = 'biol2302-study-progress-v1';
+// Progress is stored per user, in this browser, on this computer (localStorage).
+// It survives refreshes and restarts and is only changed by answering/overriding.
+const legacyKey = 'biol2302-study-progress-v1';
+const usersKey = 'biol2302-study-users-v1';
+const userStoreKey = id => legacyKey + ':user:' + id;
+let storeKey = null;
+let currentUser = null;
 const binLabels = { default:'Default', correct:'Correct', incorrect:'Incorrect' };
 const view = {
   mode:'browse', bin:'default', filter:'', search:'', learnUnit:'',
@@ -22,6 +28,7 @@ let units;
 let progress;
 
 function save() {
+  if (!storeKey) return;
   try {
     localStorage.setItem(storeKey, JSON.stringify(progress));
   } catch {
@@ -409,19 +416,152 @@ function render() {
   else renderEmpty();
 }
 
-async function start() {
-  const response = await fetch('/questions.json');
+// Works with the local server (/questions.json) and with static hosting such as
+// GitHub Pages, where the compressed bank is fetched and unzipped in the browser.
+async function loadBank() {
+  try {
+    const response = await fetch('questions.json', { cache: 'no-cache' });
+    if (response.ok && (response.headers.get('content-type') || '').includes('json')) return await response.json();
+  } catch { /* fall through to the compressed file */ }
+  const response = await fetch('BIOL2302_Questions.json.gz', { cache: 'no-cache' });
   if (!response.ok) throw new Error('Question data could not be loaded.');
-  data = await response.json();
-  if (data.schemaVersion !== 1 || !data.questions.length) throw new Error('Invalid question data.');
-  byId = new Map(data.questions.map(q => [q.id,q]));
-  units = new Map(data.units.map(u => [u.id,u]));
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return JSON.parse(await new Response(stream).text());
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function readUsers() {
+  try {
+    const list = JSON.parse(localStorage.getItem(usersKey) || '[]');
+    return Array.isArray(list) ? list.filter(u => u && typeof u.id === 'string' && typeof u.name === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeUsers(list) {
+  try {
+    localStorage.setItem(usersKey, JSON.stringify(list));
+  } catch {
+    $('#storage-warning').hidden = false;
+  }
+}
+
+function userStats(user) {
+  let p;
+  try { p = readProgress(localStorage.getItem(userStoreKey(user.id))); } catch { p = readProgress(null); }
+  const counts = { correct:0, incorrect:0 };
+  for (const q of data.questions) {
+    const bin = binOf(p, q.id);
+    if (bin in counts) counts[bin] += 1;
+  }
+  return counts;
+}
+
+function useUser(user) {
+  currentUser = user;
+  storeKey = userStoreKey(user.id);
   try {
     progress = readProgress(localStorage.getItem(storeKey));
   } catch {
     progress = readProgress(null);
     $('#storage-warning').hidden = false;
   }
+  $('#who-name').textContent = user.name;
+  $('#who-now').hidden = false;
+  document.title = 'BIOL 2302 Study · ' + user.name;
+}
+
+function chooseUser() {
+  return new Promise(resolve => {
+    const users = readUsers();
+    const overlay = document.createElement('div');
+    overlay.className = 'who-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-labelledby', 'who-title');
+    const list = users.map(u => {
+      const s = userStats(u);
+      return `<button type="button" class="who-user" data-id="${esc(u.id)}">
+        <span class="who-avatar" aria-hidden="true">${esc(u.name.trim().charAt(0).toUpperCase() || '?')}</span>
+        <span><strong>${esc(u.name)}</strong>
+        <small>${s.correct} correct · ${s.incorrect} incorrect</small></span></button>`;
+    }).join('');
+    overlay.innerHTML = `<div class="who-card">
+      <h2 id="who-title">Who’s studying?</h2>
+      <p class="muted">Pick your name to continue where you left off, or create a new user.
+        Each person’s bins are saved separately in this browser.</p>
+      ${users.length ? `<div class="who-list">${list}</div>` : ''}
+      <form class="who-new" novalidate>
+        <label for="who-input">New user</label>
+        <div class="who-row">
+          <input id="who-input" maxlength="40" autocomplete="off" placeholder="Your name">
+          <button type="submit">Create</button>
+        </div>
+        <p class="who-error" role="alert" hidden></p>
+      </form>
+    </div>`;
+    document.body.append(overlay);
+    const done = user => {
+      overlay.classList.add('closing');
+      setTimeout(() => overlay.remove(), 180);
+      useUser(user);
+      resolve(user);
+    };
+    overlay.querySelectorAll('.who-user').forEach(button => button.addEventListener('click', () => {
+      done(users.find(u => u.id === button.dataset.id));
+    }));
+    overlay.querySelector('form').addEventListener('submit', event => {
+      event.preventDefault();
+      const input = overlay.querySelector('#who-input');
+      const error = overlay.querySelector('.who-error');
+      const name = input.value.trim().replace(/\s+/g, ' ');
+      if (!name) {
+        error.textContent = 'Type a name first.';
+        error.hidden = false;
+        return;
+      }
+      const existing = users.find(u => u.name.toLowerCase() === name.toLowerCase());
+      if (existing) {
+        error.textContent = `“${existing.name}” already exists — pick it from the list above.`;
+        error.hidden = false;
+        return;
+      }
+      const user = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name };
+      // First user on a browser that used the app before profiles existed keeps that progress.
+      if (!users.length) {
+        try {
+          const legacy = localStorage.getItem(legacyKey);
+          if (legacy) localStorage.setItem(userStoreKey(user.id), legacy);
+        } catch { /* nothing to migrate */ }
+      }
+      writeUsers([...users, user]);
+      done(user);
+    });
+    (overlay.querySelector('.who-user') || overlay.querySelector('#who-input')).focus();
+  });
+}
+
+async function start() {
+  data = await loadBank();
+  if (data.schemaVersion !== 1 || !data.questions.length) throw new Error('Invalid question data.');
+  byId = new Map(data.questions.map(q => [q.id,q]));
+  units = new Map(data.units.map(u => [u.id,u]));
+  $('.top-inner').insertAdjacentHTML('beforeend', `<div class="who-now" id="who-now" hidden>
+    <span class="who-label">Studying as <strong id="who-name"></strong></span>
+    <button type="button" id="switch-user">Switch user</button></div>`);
+  await chooseUser();
+  $('#switch-user').addEventListener('click', async () => {
+    save();
+    await chooseUser();
+    view.bin = 'default';
+    view.question = null;
+    view.checkIn = null;
+    openBrowse();
+  });
   $('#unit-filter').insertAdjacentHTML('beforeend',
     data.units.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join(''));
   $('#unit-filter').addEventListener('change',event => {

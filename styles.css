@@ -229,3 +229,36 @@ textarea { resize: vertical; min-height: 101px; margin: 0 0 4px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---- who's studying (profiles) ---- */
+.who-now { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: .85rem; }
+.who-now .who-label { color: #cfe3ea; }
+.who-now strong { color: #fff; }
+.who-now button { background: transparent; color: #fff; border: 1px solid #5d8ba0; border-radius: 8px;
+  padding: 5px 10px; cursor: pointer; }
+.who-now button:hover { background: rgba(255,255,255,.1); }
+.who-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px;
+  background: rgba(10, 24, 36, .55); animation: who-fade .2s ease-out; }
+.who-overlay.closing { animation: who-fade .18s ease-in reverse forwards; }
+.who-card { width: min(440px, 100%); max-height: 90vh; overflow: auto; background: #fff; border-radius: 16px;
+  padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.25); animation: who-rise .25s ease-out; }
+.who-card h2 { margin: 0 0 6px; font-size: 1.45rem; color: var(--ink); }
+.who-list { display: grid; gap: 8px; margin: 16px 0; }
+.who-user { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 12px;
+  background: #fff; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; color: var(--ink);
+  transition: transform .12s ease, border-color .12s ease, background .12s ease; }
+.who-user:hover, .who-user:focus-visible { border-color: #48978e; background: var(--teal-light); transform: translateY(-1px); }
+.who-user strong { display: block; }
+.who-user small { color: var(--muted); }
+.who-avatar { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%;
+  background: var(--teal); color: #fff; font-weight: 700; }
+.who-new { margin-top: 16px; display: grid; gap: 6px; }
+.who-new label { font-weight: 600; font-size: .9rem; }
+.who-row { display: flex; gap: 8px; }
+.who-row input { flex: 1; min-width: 0; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px; font: inherit; }
+.who-row button { padding: 9px 16px; border: 0; border-radius: 9px; background: var(--teal); color: #fff;
+  font-weight: 600; cursor: pointer; }
+.who-error { color: #a12b2b; font-size: .85rem; margin: 0; }
+@keyframes who-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes who-rise { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .who-overlay, .who-card, .who-overlay.closing { animation: none; } }
