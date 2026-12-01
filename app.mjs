@@ -160,7 +160,7 @@ function renderRail() {
 
   $('#chapter-progress').innerHTML = data.chapters.map(c => {
     const s = chapterStats(data, progress, c.id);
-    const levels = levelCounts(progress, data.questions.filter(q => q.chapterId === c.id));
+    const levels = levelCounts(progress, data.questions.filter(q => (q.chapterId ?? q.unitId) === c.id));
     const pct = s.total ? Math.round(100 * s.answered / s.total) : 0;
     return `<button type="button" class="chapter-row ${view.filter === c.id ? 'active' : ''}" data-chapter="${c.id}"
         title="Show only Ch ${c.number} · ${esc(c.name)}">
