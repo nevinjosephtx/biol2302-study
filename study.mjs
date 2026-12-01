@@ -189,7 +189,7 @@ export function saveCheckIn(progress, unitId, conceptIds, now = Date.now()) {
   for (const conceptId of conceptIds) progress.focus[conceptId] = now;
 }
 
-export function nextLearn(data, progress, { unitId = null, exclude = null, ahead = false, now = Date.now() } = {}) {
+export function nextLearn(data, progress, { unitId = null, exclude = null, ahead = false, now = Date.now(), shouldDefer = null } = {}) {
   const active = unitId ?? availableUnit(data, progress);
   const candidates = [];
   for (const q of data.questions) {
@@ -203,9 +203,9 @@ export function nextLearn(data, progress, { unitId = null, exclude = null, ahead
     const firstPass = !seenInLearn && (!active || q.unitId === active || q.chapterId === active);
     const rank = focusReady ? 0 : due && record.status === 'incorrect' ? 1
       : due && seenInLearn ? 2 : firstPass ? 3 : ahead ? 4 : null;
-    if (rank !== null) candidates.push({ q, rank, time: record?.dueAt ?? 0 });
+    if (rank !== null) candidates.push({ q, rank, time: record?.dueAt ?? 0, deferred: shouldDefer?.(q.id) ? 1 : 0 });
   }
-  candidates.sort((a,b) => a.rank - b.rank || a.time - b.time || a.q.number - b.q.number);
+  candidates.sort((a,b) => a.deferred - b.deferred || a.rank - b.rank || a.time - b.time || a.q.number - b.q.number);
   return candidates[0]?.q ?? null;
 }
 
