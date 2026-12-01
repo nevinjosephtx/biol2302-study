@@ -98,6 +98,6 @@ test('UR08-Q2 key is Collecting tubule everywhere and RS10-Q2 has no typo choice
 test('UR13-Q3 key no longer uses the absolute "less reabsorption" wording', () => {
   const q = questions.find(item => item.id === 'UR13-Q3');
   assert.ok(!JSON.stringify(q.multipleChoice).includes('less reabsorption'));
-  assert.equal(q.multipleChoice.correctText, 'More substances in urine and a smaller fraction of filtrate reabsorbed');
+  assert.equal(q.multipleChoice.correctText, 'More in urine, smaller fraction reabsorbed');
   assert.equal(q.freeResponse.modelAnswer, q.multipleChoice.correctText);
 });
