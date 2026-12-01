@@ -33,6 +33,13 @@ export function correctLearnSessionAnswer(session, id, previous, correct) {
   adjustGrade(session, id, correct, 1);
 }
 
+// "Answer again" removes the attempt it replaces, so it does not use up an attempt or add credit.
+export function retractLearnSessionAnswer(session, id, correct) {
+  if (session.attempts <= 0) return;
+  session.attempts--;
+  adjustGrade(session, id, correct, -1);
+}
+
 export function shouldDeferLearnQuestion(session, id) {
   return (session.misses.get(id) ?? 0) >= MISSES_BEFORE_DEFERRAL;
 }

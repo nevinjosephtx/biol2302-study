@@ -1,10 +1,10 @@
 import {
   BINS, availableUnit, binOf, binFor, chapterStats, compareFlagged, levelCounts, masteryLevel, gradeWritten, isSaved, isStarred,
-  missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, saveCheckIn,
+  missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, retractAnswer, saveCheckIn,
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
 import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
-import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
+import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, retractLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 import {
   STATUS_LABELS, bankSourceOrder, chapterGuide, displayText, figureAssetId, noMatchNote, parseBankBytes,
@@ -146,6 +146,14 @@ function openGuide(chapterId = view.filter || availableUnit(data, progress) || d
   render();
 }
 
+// Concept practice ends once every card of the concept has been answered correctly in this run;
+// a missed card stays in the run and comes back after its requeue gap.
+function markConceptPass(id, correct) {
+  if (!learnConcept?.passed || correct === null) return;
+  if (correct) learnConcept.passed.add(id);
+  else learnConcept.passed.delete(id);
+}
+
 function openLearn({ exclude = null, ahead = false } = {}) {
   view.mode = 'learn';
   view.savedView = false;
@@ -153,7 +161,7 @@ function openLearn({ exclude = null, ahead = false } = {}) {
   const finished = learnSession && learnSessionStatus(learnSession) !== 'active';
   view.checkIn = finished || learnConcept ? null : nextCheckIn(data, progress);
   const question = finished || view.checkIn ? null : nextLearn(data, progress, {
-    exclude, ahead: ahead || Boolean(learnConcept), unitId: view.learnUnit || null,
+    exclude: [...(learnConcept?.passed ?? []), exclude].filter(Boolean), ahead: ahead || Boolean(learnConcept), unitId: view.learnUnit || null,
     conceptId: learnConcept?.id,
     shouldDefer: learnSession ? id => shouldDeferLearnQuestion(learnSession, id) : null,
   });
@@ -355,7 +363,7 @@ function renderCheckIn(u) {
         $('#concept-selection-status').textContent = 'Select exactly one concept to practice.';
         return;
       }
-      learnConcept = concept;
+      learnConcept = { ...concept, passed: new Set() };
       openLearn();
       $('#question-heading')?.focus();
       return;
@@ -786,6 +794,7 @@ function renderQuestion(q) {
     if (correct !== null) {
       recordAnswer(progress,q,correct,view.format,fromLearn);
       if (fromLearn && learnSession) recordLearnSessionAnswer(learnSession, q.id, correct);
+      if (fromLearn) markConceptPass(q.id, correct);
       save();
     }
     render();
@@ -811,6 +820,7 @@ function renderQuestion(q) {
       correctLearnSessionAnswer(learnSession, q.id, previous, view.response.correct);
     }
     overrideAnswer(progress,q,view.response.correct);
+    if (fromLearn) markConceptPass(q.id, view.response.correct);
     save();
     render();
     $('#feedback')?.focus();
@@ -820,6 +830,11 @@ function renderQuestion(q) {
     $('#retype-state').textContent = exactly ? 'Matches the model answer.' : '';
   });
   $('#try-again')?.addEventListener('click',() => {
+    // Replace this attempt: undo what it recorded, then let the next answer count once.
+    retractAnswer(progress,q);
+    if (fromLearn && learnSession) retractLearnSessionAnswer(learnSession, q.id, view.response.correct);
+    if (fromLearn) learnConcept?.passed?.delete(q.id);
+    save();
     initQuestion(q);
     render();
     $('#question-heading')?.focus();

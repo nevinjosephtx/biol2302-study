@@ -3,17 +3,62 @@
 export const BINS = ['default', 'correct', 'flagged'];
 export const DAY = 24 * 60 * 60 * 1000;
 
+// Storage version 2 adds per-card SM-2 fields (ease, interval, reps) and the daily pace counters.
+// Version 1 saves are still read; their records are migrated with defaults in readProgress.
+export const PROGRESS_VERSION = 2;
+export const DAILY_NEW_TARGET = 15;   // new cards the Learn queue boosts per local day
+export const REVIEWS_PER_NEW = 3;     // after this many reviews in a row, a new card is offered (about 1 new per 3 reviews)
+const EASE_START = 2.5;
+const EASE_MIN = 1.3;
+const MAX_INTERVAL_DAYS = 180;
+const CORRECT_GAP = 6;                // answers before a correct card can come back in Learn
+const MISS_GAP = 3;                   // answers before a missed card is requeued
+
+export function defaultPace(day = 0) {
+  return { day, newToday: 0, reviewsSinceNew: 0 };
+}
+
 export function newProgress() {
-  return { version: 1, turn: 0, records: {}, learned: {}, focus: {}, completedCheckIns: {}, starred: {}, saved: [] };
+  return { version: PROGRESS_VERSION, turn: 0, records: {}, learned: {}, focus: {}, completedCheckIns: {}, starred: {}, saved: [], pace: defaultPace() };
+}
+
+// Local calendar day as an integer (yyyymmdd), so "today's" new-card count resets at local midnight.
+export function dayKey(now) {
+  const d = new Date(now);
+  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+}
+
+const isPace = pace => pace && Number.isInteger(pace.day) && Number.isInteger(pace.newToday)
+  && Number.isInteger(pace.reviewsSinceNew);
+
+// Records saved before SM-2 have no ease, interval or reps. Fill them from what was saved.
+function migrateRecord(record) {
+  if (!record || typeof record !== 'object' || !('status' in record)) return record;
+  const streak = Number.isInteger(record.streak) ? record.streak : 0;
+  const span = Number.isFinite(record.dueAt) && Number.isFinite(record.lastAt)
+    ? Math.max(0, Math.round((record.dueAt - record.lastAt) / DAY)) : 0;
+  return {
+    ...record,
+    ease: Number.isFinite(record.ease) ? Math.max(EASE_MIN, record.ease) : EASE_START,
+    interval: Number.isFinite(record.interval) ? record.interval : span,
+    reps: Number.isInteger(record.reps) ? record.reps : Math.max(0, streak - 1),
+  };
 }
 
 export function readProgress(raw) {
   try {
     const saved = JSON.parse(raw);
-    if (saved?.version === 1 && Number.isInteger(saved.turn) && saved.records
+    if ((saved?.version === 1 || saved?.version === PROGRESS_VERSION) && Number.isInteger(saved.turn) && saved.records
         && saved.learned && saved.focus && saved.completedCheckIns) {
+      saved.version = PROGRESS_VERSION;
       saved.starred ??= {};
       saved.saved = Array.isArray(saved.saved) ? saved.saved : [];
+      saved.pace = isPace(saved.pace) ? saved.pace : defaultPace();
+      for (const id of Object.keys(saved.records)) {
+        saved.records[id] = migrateRecord(saved.records[id]);
+        const last = saved.records[id]?.last;
+        if (last) last.previous = migrateRecord(last.previous);
+      }
       return saved;
     }
   } catch {
@@ -81,11 +126,32 @@ export function toggleSaved(progress, question, now = Date.now()) {
   return true;
 }
 
+// Quality grades follow SM-2: 5 = recalled a free-response answer, 4 = picked the right choice, 2 = missed.
+export function nextEase(ease, quality) {
+  const delta = 0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02);
+  return Math.max(EASE_MIN, Math.round((ease + delta) * 100) / 100);
+}
+
 function schedule(previous, correct, mode, turn, now) {
   const streak = correct ? (previous?.streak ?? 0) + 1 : 0;
   const recallWins = correct ? (previous?.recallWins ?? 0) + Number(mode === 'fr') : 0;
   const mastered = streak >= 3 && recallWins > 0;
-  const interval = streak < 2 ? 0 : streak === 2 ? DAY : Math.min(30, 3 * (2 ** Math.min(4, streak - 3))) * DAY;
+  const ease = nextEase(previous?.ease ?? EASE_START, correct ? (mode === 'fr' ? 5 : 4) : 2);
+  let reps = previous?.reps ?? 0;
+  let interval = previous?.interval ?? 0;
+  let dueAt = now;
+  if (!correct) {
+    // Lapse: a short relearn step (due at once, but requeued after MISS_GAP answers).
+    // The interval halves and the repetition count is kept, so the card is not reset to zero.
+    interval = Math.max(1, Math.round(interval / 2));
+  } else if (reps === 0 && streak < 2) {
+    // The first correct answer is a learning step: back after CORRECT_GAP answers, no spacing yet.
+    interval = 0;
+  } else {
+    interval = reps === 0 ? 1 : reps === 1 ? 6 : Math.min(MAX_INTERVAL_DAYS, Math.round(interval * ease));
+    reps += 1;
+    dueAt = now + interval * DAY;
+  }
   return {
     status: correct ? 'correct' : 'incorrect',
     attempts: (previous?.attempts ?? 0) + 1,
@@ -94,21 +160,51 @@ function schedule(previous, correct, mode, turn, now) {
     streak,
     recallWins,
     mastered,
+    ease,
+    interval,
+    reps,
     lastAt: now,
-    dueAt: now + interval,
-    readyAfterTurn: turn + (correct ? 6 : 3),
+    dueAt,
+    readyAfterTurn: turn + (correct ? CORRECT_GAP : MISS_GAP),
   };
+}
+
+// Pace counters for the new-card mix. Only the first pass through a card counts as new.
+function paceOn(progress, now) {
+  const pace = isPace(progress.pace) ? progress.pace : defaultPace();
+  const day = dayKey(now);
+  return pace.day === day ? pace : { day, newToday: 0, reviewsSinceNew: pace.reviewsSinceNew };
 }
 
 export function recordAnswer(progress, question, correct, mode, fromLearn, now = Date.now()) {
   const { last, ...previous } = progress.records[question.id] ?? {};
+  const learnedBefore = Boolean(progress.learned[question.id]);
+  const pace = paceOn(progress, now);
+  const prior = isPace(progress.pace) ? { ...progress.pace } : defaultPace();
   progress.turn++;
+  progress.pace = learnedBefore
+    ? { ...pace, reviewsSinceNew: pace.reviewsSinceNew + 1 }
+    : { day: pace.day, newToday: pace.newToday + 1, reviewsSinceNew: 0 };
   progress.records[question.id] = {
     ...schedule(previous, correct, mode, progress.turn, now),
-    last: { previous, turn: progress.turn, at: now, mode },
+    last: { previous, turn: progress.turn, at: now, mode, learnedBefore, pace: prior },
   };
   if (fromLearn) progress.learned[question.id] = true;
   return progress.records[question.id];
+}
+
+// "Answer again" undoes the latest attempt so the next answer replaces it instead of adding to it.
+// Streak, attempts, turn, first-pass credit and pace all return to their values before that attempt.
+export function retractAnswer(progress, question) {
+  const record = progress.records[question.id];
+  if (!record?.last) return false;
+  const { previous, turn, learnedBefore, pace } = record.last;
+  if (previous?.status) progress.records[question.id] = previous;
+  else delete progress.records[question.id];
+  if (progress.turn === turn) progress.turn = turn - 1;
+  if (learnedBefore === false) delete progress.learned[question.id];
+  if (pace) progress.pace = pace;
+  return true;
 }
 
 export function overrideAnswer(progress, question, correct, now = Date.now()) {
@@ -274,9 +370,15 @@ export function availableUnit(data, progress) {
   return data.units.find(u => data.questions.some(q => q.unitId === u.id && !progress.learned[q.id]))?.id ?? null;
 }
 
+// A check-in is offered once every question of a chapter has had its first pass in Learn.
+// Questions belong to a chapter by chapterId (falling back to unitId for data without chapters).
 export function nextCheckIn(data, progress) {
-  return data.units.find(u => u.id !== 'INT' && !progress.completedCheckIns[u.id]
-    && data.questions.filter(q => q.unitId === u.id).every(q => progress.learned[q.id])) ?? null;
+  const groups = data.chapters ?? data.units.filter(u => u.id !== 'INT');
+  return groups.find(g => {
+    if (progress.completedCheckIns[g.id]) return false;
+    const questions = data.questions.filter(q => (q.chapterId ?? q.unitId) === g.id);
+    return questions.length > 0 && questions.every(q => progress.learned[q.id]);
+  }) ?? null;
 }
 
 export function saveCheckIn(progress, unitId, conceptIds, now = Date.now()) {
@@ -284,30 +386,48 @@ export function saveCheckIn(progress, unitId, conceptIds, now = Date.now()) {
   for (const conceptId of conceptIds) progress.focus[conceptId] = now;
 }
 
+// Order of the Learn queue:
+//   1. cards whose requeue gap has passed come before cards still inside it (the gap is a preference,
+//      so a gap-blocked card is still served when nothing else is left: no "nothing is due" stall);
+//   2. twice-missed cards go behind other cards;
+//   3. focus, then a boosted new card, then missed reviews, then other due reviews, then new cards,
+//      then practice-ahead cards.
+// The new-card boost offers a first-pass card after REVIEWS_PER_NEW reviews, until DAILY_NEW_TARGET
+// new cards have been started today.
 export function nextLearn(data, progress, { unitId = null, conceptId = null, exclude = null, ahead = false, now = Date.now(), shouldDefer = null } = {}) {
   const active = unitId ?? availableUnit(data, progress);
-  const previous = exclude && data.questions.find(q => q.id === exclude);
+  const excluded = [exclude].flat().filter(Boolean);
+  const skipIds = new Set(excluded);
+  const previous = data.questions.find(q => q.id === excluded.at(-1));
   const previousChapter = previous && (previous.chapterId ?? previous.unitId);
   const mixChapters = !unitId && !active && Boolean(previousChapter);
+  const pace = paceOn(progress, now);
+  const boostNew = pace.reviewsSinceNew >= REVIEWS_PER_NEW && pace.newToday < DAILY_NEW_TARGET;
   const candidates = [];
   for (const q of data.questions) {
     if (conceptId && q.conceptId !== conceptId) continue;
-    if (q.id === exclude || (unitId && q.unitId !== unitId && q.chapterId !== unitId)) continue;
+    if (skipIds.has(q.id) || (unitId && q.unitId !== unitId && q.chapterId !== unitId)) continue;
     const record = progress.records[q.id];
     const seenInLearn = Boolean(progress.learned[q.id]);
     const focused = (progress.focus[q.conceptId] ?? 0) > (record?.lastAt ?? 0);
-    const gapPassed = !record || record.readyAfterTurn <= progress.turn;
-    const due = record && record.dueAt <= now && gapPassed;
-    const focusReady = focused && gapPassed;
     const firstPass = !seenInLearn && (!active || q.unitId === active || q.chapterId === active);
-    const rank = focusReady ? 0 : due && record.status === 'incorrect' ? 1
-      : due && seenInLearn ? 2 : firstPass ? 3 : ahead ? 4 : null;
+    const due = Boolean(record) && record.dueAt <= now;
+    const rank = focused ? 0
+      : firstPass && boostNew ? 1
+      : due && record.status === 'incorrect' ? 2
+      : due && seenInLearn ? 3
+      : firstPass ? 4
+      : ahead ? 5 : null;
     if (rank === null) continue;
-    const repeatsChapter = mixChapters && rank > 0 && rank < 3
+    const blocked = Boolean(record) && record.readyAfterTurn > progress.turn;
+    const repeatsChapter = mixChapters && rank >= 2 && rank <= 3
       && (q.chapterId ?? q.unitId) === previousChapter;
-    candidates.push({ q, rank, time: record?.dueAt ?? 0, deferred: shouldDefer?.(q.id) ? 1 : 0, repeatsChapter });
+    candidates.push({
+      q, rank, blocked: Number(blocked), time: record?.dueAt ?? 0,
+      deferred: shouldDefer?.(q.id) ? 1 : 0, repeatsChapter,
+    });
   }
-  candidates.sort((a,b) => a.deferred - b.deferred || a.rank - b.rank
+  candidates.sort((a,b) => a.blocked - b.blocked || a.deferred - b.deferred || a.rank - b.rank
     || Number(a.repeatsChapter) - Number(b.repeatsChapter) || a.time - b.time || a.q.number - b.q.number);
   return candidates[0]?.q ?? null;
 }
@@ -343,8 +463,10 @@ export function chapterStats(data, progress, chapterId) {
     score: answered ? Math.round(100 * correct / answered) : 0 };
 }
 
-export function unitTopicStats(data, progress, unitId) {
-  return data.concepts.filter(c => c.unitId === unitId).map(c => {
+// Concepts offered at a chapter's check-in: those with a question in that chapter (chapterId, else unitId).
+export function unitTopicStats(data, progress, chapterId) {
+  return data.concepts.filter(c => data.questions.some(q => q.conceptId === c.id
+    && (q.chapterId ?? q.unitId) === chapterId)).map(c => {
     const questions = data.questions.filter(q => q.conceptId === c.id);
     const misses = questions.reduce((n,q) => n + (progress.records[q.id]?.misses ?? 0), 0);
     const mastered = questions.filter(q => progress.records[q.id]?.mastered).length;
