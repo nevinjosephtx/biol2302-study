@@ -4,6 +4,18 @@ import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, should
 import { newProgress, nextLearn } from './study.mjs';
 import { correctLearnSessionAnswer } from './learn-session.mjs';
 
+test('targeted Learn does not fall back to another concept', () => {
+  const questions = [
+    { id: 'other', number: 1, unitId: 'u', conceptId: 'other' },
+    { id: 'target', number: 2, unitId: 'u', conceptId: 'target' },
+  ];
+  const data = { questions, units: [{ id: 'u' }] };
+  const progress = newProgress();
+  assert.equal(nextLearn(data, progress).id, 'other');
+  assert.equal(nextLearn(data, progress, { conceptId: 'target' }).id, 'target');
+  assert.equal(nextLearn(data, progress, { conceptId: 'target', exclude: 'target', ahead: true }), null);
+});
+
 test('due reviews mix chapters only after the first pass and within the same priority', () => {
   const questions = [
     { id: 'last', number: 1, unitId: 'a' },
