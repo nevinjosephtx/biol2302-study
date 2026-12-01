@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { gunzipSync } from 'node:zlib';
-import { buildTest, countsTowardProgress, gradeItem, testReport } from './practice.mjs';
+import { answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
 
 test('only graded, non-blank answers count toward saved progress', () => {
   assert.equal(countsTowardProgress({ answer: '', result: false }), false);
@@ -66,5 +66,52 @@ test('the report scores by chapter and lists the weakest concepts first', () => 
   assert.equal(report.percent, 25);
   assert.deepEqual(report.chapters.map(c => [c.id, c.correct, c.total, c.pending]), [['IM', 1, 3, 0], ['RS', 0, 1, 1]]);
   assert.equal(report.concepts[0].id, 'IM01');
-  assert.equal(report.concepts.at(-1).id, 'IM02');
+  // RS01 has only a pending answer, so it is not a miss: it sorts with the perfect concept, not ahead of it.
+  assert.deepEqual(report.concepts.map(c => c.id), ['IM01', 'IM02', 'RS01']);
+});
+
+test('the headline says "x correct, y to mark" while written answers are pending and hides the percent', () => {
+  const ids = ['IM01-Q1', 'IM01-Q2', 'IM02-Q1', 'RS01-Q1'];
+  const items = (results) => ids.map((id, i) => ({ id, format: 'mc', answer: 'A', result: results[i] }));
+  const pending = testReport(bank, items([true, false, null, null]));
+  assert.equal(testHeadline(pending), '1 correct, 2 to mark');
+  const finished = testReport(bank, items([true, false, true, false]));
+  assert.equal(testHeadline(finished), '2 / 4 correct · 50%');
+});
+
+test('pending written answers are not counted as wrong in the weakest concepts', () => {
+  // IM01: one wrong, one pending -> a real miss. IM02: one correct, one pending -> no miss at all.
+  const items = [
+    { id: 'IM01-Q1', format: 'mc', answer: 'A', result: false },
+    { id: 'IM01-Q2', format: 'fr', answer: 'x', result: null },
+    { id: 'IM02-Q1', format: 'mc', answer: 'A', result: true },
+    { id: 'RS01-Q1', format: 'fr', answer: 'x', result: null },
+  ];
+  const report = testReport(bank, items);
+  const im02 = report.concepts.find(c => c.id === 'IM02');
+  assert.equal(im02.incorrect, 0);
+  assert.deepEqual(weakestConcepts(report).map(c => c.id), ['IM01']);
+  assert.equal(report.concepts.find(c => c.id === 'RS01').incorrect, 0);
+});
+
+test('a concept with a pending answer ranks by its graded answers only', () => {
+  // IM01: one correct and one pending -> 1 of 1 graded, so it is not weaker than IM02 (1 of 2 graded).
+  const im01 = bank.questions.filter(q => q.conceptId === 'IM01').slice(0, 2);
+  const im02 = bank.questions.filter(q => q.conceptId === 'IM02').slice(0, 2);
+  assert.equal(im01.length, 2);
+  assert.equal(im02.length, 2);
+  const items = [
+    { id: im01[0].id, format: 'mc', answer: 'A', result: true },
+    { id: im01[1].id, format: 'fr', answer: 'x', result: null },
+    { id: im02[0].id, format: 'mc', answer: 'A', result: false },
+    { id: im02[1].id, format: 'mc', answer: 'A', result: true },
+  ];
+  const report = testReport(bank, items);
+  assert.deepEqual(report.concepts.map(c => c.id), ['IM02', 'IM01']);
+  assert.deepEqual(weakestConcepts(report).map(c => c.id), ['IM02']);
+});
+
+test('answeredCount counts typed answers and ignores blank ones', () => {
+  assert.equal(answeredCount([{ answer: '' }, { answer: '   ' }, { answer: 'b' }, { answer: 'Mast cell' }]), 2);
+  assert.equal(answeredCount([]), 0);
 });

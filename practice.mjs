@@ -64,15 +64,32 @@ export function gradeItem(question, item) {
 // incorrect in the score, but it is not proof the student got it wrong, so it stays out of the bins.
 export const countsTowardProgress = item => Boolean(item.answer.trim()) && typeof item.result === 'boolean';
 
+// Number of answers that were typed as free response and still need the student to mark them.
+export const answeredCount = items => items.filter(item => item.answer.trim()).length;
+
+// Headline for the results page. While written answers are pending, the score is not final.
+export function testHeadline(report) {
+  return report.pending
+    ? `${report.correct} correct, ${report.pending} to mark`
+    : `${report.correct} / ${report.total} correct · ${report.percent}%`;
+}
+
+// Concepts with at least one wrong or skipped answer, weakest first. Pending answers are not wrong.
+export function weakestConcepts(report, limit = 8) {
+  return report.concepts.filter(c => c.incorrect > 0).slice(0, limit);
+}
+
 export function testReport(data, items) {
   const byId = new Map(data.questions.map(q => [q.id, q]));
   const chapters = new Map();
   const concepts = new Map();
+  // "incorrect" counts wrong and skipped answers. Pending (null) answers are neither correct nor incorrect yet.
   const tally = (map, key, base, result) => {
-    if (!map.has(key)) map.set(key, { ...base, correct: 0, total: 0, pending: 0 });
+    if (!map.has(key)) map.set(key, { ...base, correct: 0, incorrect: 0, total: 0, pending: 0 });
     const row = map.get(key);
     row.total += 1;
     row.correct += result === true;
+    row.incorrect += result === false;
     row.pending += result === null;
   };
   let correct = 0, pending = 0;
@@ -85,15 +102,16 @@ export function testReport(data, items) {
     const concept = data.concepts.find(c => c.id === q.conceptId);
     tally(concepts, q.conceptId, { id: q.conceptId, title: concept?.title ?? q.title, chapterId: q.chapterId }, item.result);
   }
-  const rate = row => row.correct / row.total;
+  // Share correct among graded answers only, so a pending answer does not lower a concept's rate.
+  const rate = row => (row.total - row.pending ? row.correct / (row.total - row.pending) : 1);
   return {
     total: items.length,
     correct,
     pending,
     percent: items.length ? Math.round(100 * correct / items.length) : 0,
     chapters: [...chapters.values()].sort((a, b) => a.number - b.number),
-    // Weakest first: lowest share correct, then the concepts with the most questions missed.
+    // Weakest first: lowest share correct, then the concepts with the most wrong or skipped answers.
     concepts: [...concepts.values()].sort((a, b) => rate(a) - rate(b)
-      || (b.total - b.correct) - (a.total - a.correct) || a.id.localeCompare(b.id)),
+      || b.incorrect - a.incorrect || a.id.localeCompare(b.id)),
   };
 }

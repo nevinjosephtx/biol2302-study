@@ -4,10 +4,10 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 
 ## Owner's rules (non-negotiable)
 - Goal: the best possible A&P II (BIOL 2302) study tool built from **this question bank, these 5 lecture decks and their
-  figures**. Borrow from Knowt (Learn, spaced repetition, Practice Test, Match) and NotebookLM (study guides,
+  figures**. Borrow from Knowt (Learn, spaced repetition, Practice Test) and NotebookLM (study guides,
   explain-it-back, weak spots). Learning features and content quality over looks.
 - Everything in the app is in **English**. Don't change question **style or difficulty** (real test examples are coming).
-- **No timed modes.** (Match was shipped untimed for this reason.)
+- **No timed modes.**
 - **Saved users and progress must survive every update.** Never rename `biol2302-study-users-v1`,
   `biol2302-study-progress-v1`, `biol2302-study-progress-v1:user:<id>`, `biol2302-study-image-mode`, and keep
   `readProgress()` accepting older saved data (add new fields with defaults; add a test with an old-shape fixture).
@@ -44,18 +44,17 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 | File | Role |
 |---|---|
 | `index.html`, `styles.css` | Page shell and styles |
-| `app.mjs` | UI: users, bins/notecards, question view, Learn, Test, Match, Study Guide, Saved slides |
+| `app.mjs` | UI: users, bins/notecards, question view, Learn, Test, Study Guide, Saved slides |
 | `study.mjs` | Pure study logic: bins, stars, ranking, scheduling, mastery, free-response grading |
 | `learn-session.mjs` | Learn session goals (10/20/30 cards) and missed-card requeue |
-| `practice.mjs` | Practice Test: build a test, grade it, score report by chapter and concept |
+| `practice.mjs` | Practice Test: build a test, grade it, score report by chapter and concept; pending written answers are not counted wrong |
 | `guide.mjs` | Chapter study guide: weak spots, explain-it-back, key numbers, confusable pairs (read-only) |
-| `match.mjs` | Match rounds: prompt/answer pairs weighted toward weak cards, scoring (untimed in the UI) |
 | `slides.mjs` | Floating in-page lecture-slide viewer + Save |
 | `player.mjs`, `youtube.mjs`, `video.*` | Floating YouTube player (seeks to the exact timestamp) |
 | `server.mjs` / `Start BIOL 2302 Study App.cmd` | Local server / one-file Windows launcher (`build-launcher.py`) |
 | `BIOL2302_Questions.json.gz` | Bank: 363 questions, 172 concepts, 5 chapters, figures (+ blurred versions), slide refs, videos |
 | `slides/<deck>/<NNN>.webp` | 423 lecture slides (IM, RS, DG, UR, RP = Ch 1–5 in lecture order) |
-| `*.test.mjs` | `npm test` (43 tests: study logic, Learn, practice, guide, match, mastery, bank QA, launcher) |
+| `*.test.mjs` | `npm test` (study logic, Learn, practice, guide, mastery, bank QA, launcher) |
 
 ## Roadmap status
 | # | Item | Status |
@@ -63,7 +62,7 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
 | 1 | Learning algorithm (mastery, session goals, requeue, chapter mixing, concept focus) | **Done** — #5, #12, #15 (+ `learn-session.mjs`) |
 | 2 | Practice Test (Knowt) | **Done** — #4 |
 | 3 | Chapter study guide (NotebookLM) | **Done** — #16, #17 |
-| 4 | Match (Knowt) | **Done, untimed** — #18 (+ UI from #20) |
+| 4 | Match (Knowt) | **Removed** by owner decision (was untimed, #18/#20); no saved progress depended on it |
 | 5 | Free-response grading | **Partly done** — any-order list answers (#19). Next: more synonyms from real misses |
 | 6 | Content QA + videos | **Partly done** — bank QA tests (#19), blurred figures (#1). **Videos not finished** (see below) |
 | 7 | Hosting alternative if Pages limits hit | Not needed yet |
@@ -91,3 +90,4 @@ Read this whole file before starting a turn. Update the **Roadmap status** and *
   the launcher not serving the practice/guide/match modules (#21). All self-approved with `SELF-APPROVED <sha>` evidence.
 - **Codex, when you're back:** review the self-approved merges (#18, #19, #21, the Match clock removal and this file) and
   post `APPROVED` / `CHANGES REQUESTED` comments on them; then take Next action 2 or 3. Claude keeps Next action 1.
+- **Match removed (owner decision), Practice Test fixes.** Deleted `match.mjs` and `match.test.mjs` and every Match route, button, style and state. No saved progress field depended on Match (it never wrote progress). Practice Test: the results headline reads "x correct, y to mark" while written answers are pending; pending answers no longer count as wrong in the weakest concepts or the retest list; the test summary's answered count updates as the student types. `npm test` 41/41 after the change; launcher rebuilt with `build-launcher.py`. Not committed.

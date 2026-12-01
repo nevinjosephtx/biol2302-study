@@ -3,12 +3,11 @@ import {
   missesOf, nextCheckIn, nextLearn, overrideAnswer, readProgress, recordAnswer, saveCheckIn,
   toggleSaved, toggleStar, unitTopicStats,
 } from './study.mjs';
-import { TEST_SIZES, buildTest, countsTowardProgress, gradeItem, testReport } from './practice.mjs';
+import { TEST_SIZES, answeredCount, buildTest, countsTowardProgress, gradeItem, testHeadline, testReport, weakestConcepts } from './practice.mjs';
 import { openVideo } from './player.mjs';
 import { startLearnSession, learnSessionStatus, recordLearnSessionAnswer, correctLearnSessionAnswer, shouldDeferLearnQuestion } from './learn-session.mjs';
 import { openSlides, refreshSlides, slideUrl } from './slides.mjs';
 import { STATUS_LABELS, chapterGuide, practiceQuestionId } from './guide.mjs';
-import { buildRound, matchScore, pickTile, startMatch } from './match.mjs';
 
 const $ = selector => document.querySelector(selector);
 const $all = selector => [...document.querySelectorAll(selector)];
@@ -34,8 +33,6 @@ const view = {
   choice:null, writing:'', checkIn:null, savedView:false, guideChapter:null, revealed:false,
   // Practice test in progress (kept in memory until finished or a new test is started).
   test:null, testSetup:{ chapters:[], count:20, format:'mixed' },
-  // Match round in progress: { game, selected:{side,id}|null, wrong:[promptId, answerId]|null }.
-  match:null, matchChapter:'',
 };
 let data;
 let byId;
@@ -240,25 +237,14 @@ const optionsMarkup = (items, selected) => items.map(([id,name]) =>
   `<option value="${id}" ${selected === id ? 'selected' : ''}>${esc(name)}</option>`).join('');
 
 function renderSummary() {
-  for (const mode of ['browse','learn','test','match']) {
+  for (const mode of ['browse','learn','test']) {
     $(`#${mode}-mode`).classList.toggle('active',view.mode === mode);
     $(`#${mode}-mode`).setAttribute('aria-pressed',String(view.mode === mode));
   }
   const el = $('#summary');
   if (view.mode === 'test') {
-    const t = view.test;
-    let state = ' · pick chapters and a length';
-    if (t?.done) state = ` · ${t.items.length} questions · finished`;
-    else if (t) state = ` · ${t.items.length} questions · ${t.items.filter(i => i.answer.trim()).length} answered`;
-    el.innerHTML = `<div class="summary"><p><strong>Practice test</strong>${state}</p>
+    el.innerHTML = `<div class="summary"><p><strong>Practice test</strong><span id="test-state">${testState(view.test)}</span></p>
       <p>No feedback until you finish, like the real exam</p></div>`;
-    return;
-  }
-  if (view.mode === 'match') {
-    const game = view.match?.game;
-    const state = game ? ` · ${game.matched.length} of ${game.round.pairs.length} matched` : '';
-    el.innerHTML = `<div class="summary"><p><strong>Match</strong>${state}</p>
-      <p>Untimed · practice only, your bins don't change</p></div>`;
     return;
   }
   if (view.mode === 'browse') {
@@ -864,6 +850,13 @@ function startTest(items) {
   $('#question-heading')?.focus();
 }
 
+// Summary line for a test in progress or finished (kept in one place so the live count can update it).
+function testState(t) {
+  if (!t) return ' · pick chapters and a length';
+  if (t.done) return ` · ${t.items.length} questions · finished`;
+  return ` · ${t.items.length} questions · ${answeredCount(t.items)} answered`;
+}
+
 function renderTest() {
   const t = view.test;
   if (!t) renderTestSetup();
@@ -947,7 +940,11 @@ function renderTestQuestion(t) {
       </div>
     </article>`;
   bindFigure(() => renderTestQuestion(t));
-  const answer = value => { item.answer = value; $('#test-answered').textContent = answeredText(); };
+  const answer = value => {
+    item.answer = value;
+    $('#test-answered').textContent = answeredText();
+    $('#test-state').textContent = testState(t);
+  };
   $all('input[name=choice]').forEach(input => input.addEventListener('change', () => answer(input.value)));
   $('#written')?.addEventListener('input', event => answer(event.target.value));
   const go = step => { t.at += step; render(); $('#question-heading')?.focus(); };
@@ -981,15 +978,16 @@ function finishTest(t) {
 
 function renderTestReport(t) {
   const r = testReport(data, t.items);
-  const weak = r.concepts.filter(c => c.correct < c.total).slice(0, 8);
-  const missed = t.items.filter(i => i.result !== true);
+  const weak = weakestConcepts(r);
+  // Only real misses (wrong or skipped) are offered for retest; written answers still to mark are not.
+  const missed = t.items.filter(i => i.result === false);
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const yourAnswer = (q, item) => item.format === 'mc'
     ? q.multipleChoice.choices.find(choice => choice.id === item.answer)?.text ?? '' : item.answer.trim();
   $('#surface').innerHTML = `
     <article class="sheet test-report">
       <p class="eyebrow">Practice test · results</p>
-      <h2 id="question-heading" tabindex="-1">${r.correct} / ${r.total} correct · ${r.percent}%</h2>
+      <h2 id="question-heading" tabindex="-1">${testHeadline(r)}</h2>
       ${r.pending ? `<p class="checkin-help">${plural(r.pending, 'written answer')} could not be auto-graded.
         Compare with the model answer below and mark each one.</p>` : ''}
       <h3>By chapter</h3>
@@ -1001,7 +999,7 @@ function renderTestReport(t) {
       ${weak.length ? `<ul class="test-rows">${weak.map(c => `<li>
         <span><strong>${esc(c.title)}</strong> <small class="muted">${c.id}</small></span><strong>${c.correct}/${c.total}</strong>
         <button type="button" class="button subtle" data-concept-slides="${c.id}">Slides</button>
-      </li>`).join('')}</ul>` : '<p>No missed concepts — nice work.</p>'}
+      </li>`).join('')}</ul>` : `<p>${r.pending ? 'No wrong answers so far. Mark the written answers above to finish the report.' : 'No missed concepts — nice work.'}</p>`}
       <h3>Every question</h3>
       <ol class="test-review">${t.items.map((item, i) => {
         const q = byId.get(item.id);
@@ -1048,88 +1046,10 @@ function renderTestReport(t) {
   }))));
 }
 
-// Match: pair short prompts with their answers (untimed, per owner: no timed modes). Never writes saved progress.
-
-function openMatch() {
-  view.mode = 'match';
-  view.savedView = false;
-  view.guideChapter = null;
-  view.checkIn = null;
-  view.question = null;
-  render();
-}
-
-function newMatchRound() {
-  const round = buildRound(data, progress, { chapterId: view.matchChapter || null });
-  view.match = { game: startMatch(round), selected: null, wrong: null };
-}
-
-function pickMatchTile(side, id) {
-  view.match = pickTile(view.match, side, id);
-  render();
-  // Keep keyboard users on the board: back to the tile just used, else the first open tile.
-  const tile = $(`[data-${side}="${id}"]:not(:disabled)`) ?? $('.match-tile:not(:disabled)') ?? $('#question-heading');
-  tile?.focus();
-}
-
-function renderMatch() {
-  if (!view.match) newMatchRound();
-  const { game, selected, wrong } = view.match;
-  const byPair = new Map(game.round.pairs.map(p => [p.id, p]));
-  const tile = (side, id, text) => {
-    const done = game.matched.includes(id);
-    const isSelected = selected?.side === side && selected.id === id;
-    const wrongId = side === 'prompt' ? wrong?.[0] : wrong?.[1];
-    const missed = wrongId === id;
-    return `<button type="button" class="match-tile${done ? ' matched' : ''}${missed ? ' missed' : ''}"
-      data-${side}="${id}" aria-pressed="${isSelected}" ${done ? 'disabled' : ''}>${esc(text)}</button>`;
-  };
-  const chapterSelect = `<label class="visually-hidden" for="match-chapter">Match chapter</label>
-    <select id="match-chapter">${optionsMarkup([['','All chapters'],
-      ...data.chapters.map(c => [c.id, `Ch ${c.number} · ${c.name}`])], view.matchChapter)}</select>`;
-  $('#surface').innerHTML = `
-    <article class="sheet">
-      <p class="eyebrow">Match</p>
-      <h2 id="question-heading" tabindex="-1">${game.finishedAt ? 'Round complete' : 'Match each question to its answer'}</h2>
-      <div class="row guide-head">${chapterSelect}
-        <button type="button" class="button" id="match-new">${game.finishedAt ? 'Play again' : 'New round'}</button>
-        <span class="muted" role="status">${game.finishedAt ? '' : `${game.matched.length} of ${game.round.pairs.length} matched · ${game.mistakes} wrong`}</span>
-      </div>
-      ${game.finishedAt ? matchResultMarkup(game, byPair) : `<div class="match-board">
-        <div class="match-col" role="group" aria-label="Questions">${game.round.prompts.map(id => tile('prompt', id, byPair.get(id).prompt)).join('')}</div>
-        <div class="match-col" role="group" aria-label="Answers">${game.round.answers.map(id => tile('answer', id, byPair.get(id).answer)).join('')}</div>
-      </div>`}
-    </article>`;
-  $('#match-chapter').addEventListener('change', event => {
-    view.matchChapter = event.target.value;
-    newMatchRound();
-    render();
-  });
-  $('#match-new').addEventListener('click', () => { newMatchRound(); render(); $('.match-tile')?.focus(); });
-  $all('[data-prompt]').forEach(b => b.addEventListener('click', () => pickMatchTile('prompt', b.dataset.prompt)));
-  $all('[data-answer]').forEach(b => b.addEventListener('click', () => pickMatchTile('answer', b.dataset.answer)));
-  $all('[data-open]').forEach(b => b.addEventListener('click', () => {
-    openBrowse(byId.get(b.dataset.open));
-    $('#question-heading')?.focus();
-  }));
-}
-
-function matchResultMarkup(game, byPair) {
-  const { mistakes, missedIds } = matchScore(game);
-  const missed = missedIds.map(id => byPair.get(id));
-  const total = game.round.pairs.length;
-  return `<p class="prompt">${total} of ${total} matched · ${mistakes} wrong attempt${mistakes === 1 ? '' : 's'}</p>
-    ${missed.length ? `<h3>Worth another look</h3>
-      <ul class="guide-list">${missed.map(p => `<li><p>${esc(p.prompt)} → <strong>${esc(p.answer)}</strong></p>
-        <button type="button" class="button subtle" data-open="${p.id}">Open ${p.id}</button></li>`).join('')}</ul>`
-      : '<p>No wrong pairs. Try another chapter or a new round.</p>'}`;
-}
-
 function render() {
   renderRail();
   renderSummary();
   if (view.mode === 'test') renderTest();
-  else if (view.mode === 'match') renderMatch();
   else if (view.guideChapter) renderGuide();
   else if (view.savedView) renderSaved();
   else if (view.checkIn) renderCheckIn(view.checkIn);
@@ -1308,7 +1228,6 @@ async function start() {
   $('#browse-mode').addEventListener('click',() => openBrowse());
   $('#learn-mode').addEventListener('click',() => openLearn());
   $('#test-mode').addEventListener('click',() => openTest());
-  $('#match-mode').addEventListener('click',() => openMatch());
   openBrowse();
 }
 
