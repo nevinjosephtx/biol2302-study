@@ -106,12 +106,12 @@ test('written grading accepts list answers in any order, but not for sequences',
   assert.equal(gradeWritten(q('RS29-Q1'),'aortic and carotid bodies'),'correct');
   assert.equal(gradeWritten(q('DG35-Q1'),'K, E, D, A'),'correct');
   assert.equal(gradeWritten(q('DG39-Q2'),'high LDL and low HDL'),'correct');
-  assert.equal(gradeWritten(q('DG39-Q2'),'high HDL and low LDL'),'review');
-  // "Order ..." and "from ... to ..." prompts keep the exact sequence.
-  assert.equal(gradeWritten(q('DG03-Q2'),'Submucosa, mucosa, muscularis, serosa'),'review');
+  assert.equal(gradeWritten(q('DG39-Q2'),'high HDL and low LDL'),'incorrect');
+  // "Order ..." and "from ... to ..." prompts keep the exact sequence; a reordered list contradicts the key.
+  assert.equal(gradeWritten(q('DG03-Q2'),'Submucosa, mucosa, muscularis, serosa'),'incorrect');
   assert.equal(gradeWritten(q('DG03-Q2'),'Mucosa, submucosa, muscularis, serosa'),'correct');
-  assert.equal(gradeWritten(q('UR04-Q1'),'ureter, renal pelvis, major calyx, minor calyx'),'review');
-  assert.equal(gradeWritten(q('RS17-Q1'),'capillary endothelial cell, fused basement membranes, type I alveolar cell'),'review');
+  assert.equal(gradeWritten(q('UR04-Q1'),'ureter, renal pelvis, major calyx, minor calyx'),'incorrect');
+  assert.equal(gradeWritten(q('RS17-Q1'),'capillary endothelial cell, fused basement membranes, type I alveolar cell'),'incorrect');
 });
 
 test('the embedded player preserves the verified video and timestamp', () => {

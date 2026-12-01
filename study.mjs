@@ -121,14 +121,38 @@ export function overrideAnswer(progress, question, correct, now = Date.now()) {
   return progress.records[question.id];
 }
 
+const IRREGULAR_PLURALS = new Map([
+  ['mitochondria', 'mitochondrion'], ['bronchi', 'bronchus'], ['alveoli', 'alveolus'],
+  ['nuclei', 'nucleus'], ['vertebrae', 'vertebra'], ['cilia', 'cilium'],
+]);
+
+// Singular of one word, applied to both key and reply: "cells" and "cell", "tubes" and "tube",
+// "ovaries" and "ovary", "sinuses" and "sinus". Words ending in -ss, -us or -is keep their ending.
+function singular(word) {
+  if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
+  if (word.length <= 3) return word;
+  if (/[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
+  if (/(?:[nr]uses|sses|ches|shes|xes|zes)$/.test(word)) return word.slice(0, -2);
+  if (!word.endsWith('s') || /(?:ss|us|is)$/.test(word)) return word;
+  return word.slice(0, -1);
+}
+
 export function normalize(text) {
-  return text
-    .normalize('NFKC').toLowerCase()
+  const trimmed = text.normalize('NFKC').toLowerCase().trim().replace(/\.$/, '').trim();
+  return trimmed
+    .replace(/[−–]/g, '-')
     .replace(/\b(centimeters|millimeters|milliliters)\b/g, word => ({centimeters:'cm',millimeters:'mm',milliliters:'ml'})[word])
-    .replace(/(^|\s)(a|an|the)(?=\s)/g, ' ')
-    .replace(/[^\p{L}\p{N}.%<>+−–-]+/gu, ' ')
+    .replace(/\s*\bpercent\b/g, '%')
+    .replace(/\s+%/g, '%')
+    .replace(/^(?:in|within) (?:the )?/, '')
+    // Drop "a", "an" and "the", but keep a lone capital letter such as the vitamin "A" in "A, D, E, K".
+    .replace(/(^|\s)(an?|the)(?=\s+(?!\p{L}(?:\s|$))\S)/gu, ' ')
+    .replace(/[^\p{L}\p{N}.%<>+-]+/gu, ' ')
     .replace(/(?<=\d)(?=[a-z])/g, ' ')
-    .replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+    .replace(/\bmm hg\b/g, 'mmhg')
+    .replace(/\s+and\s+|\s\+\s/g, ' ')
+    .replace(/\s+/g, ' ').trim()
+    .split(' ').map(singular).join(' ');
 }
 
 const aliases = new Map([
@@ -151,18 +175,36 @@ const aliases = new Map([
 ]);
 
 function answerForms(answer) {
-  const plain = answer.replace(/\s*\([^)]*\)\s*$/, '').trim();
-  const match = answer.match(/\(([^)]+)\)\s*$/);
-  const forms = [answer, plain];
-  if (match && /^[A-Z][A-Z\d +/⁻-]{1,10}$/.test(match[1])) forms.push(match[1]);
-  for (const key of [answer.toLowerCase(), plain.toLowerCase().replace(/\.$/,'')]) {
+  const clean = answer.normalize('NFKC').trim().replace(/\.$/, '').trim();
+  const plain = clean.replace(/\s*\([^)]*\)$/, '').trim();
+  const match = clean.match(/\(([^)]+)\)$/);
+  const forms = [clean, plain];
+  if (match && /^[A-Z][A-Z\d +/−-]{1,10}$/.test(match[1])) forms.push(match[1]);
+  for (const key of [clean.toLowerCase(), plain.toLowerCase()]) {
     forms.push(...(aliases.get(key) ?? []));
   }
   return forms.map(normalize);
 }
 
-const splitList = text => text.replace(/\.\s*$/, '')
-  .split(/\s*[,;]\s*(?:and\s+|or\s+|&\s+)?|\s+(?:and|&)\s+/i).map(normalize).filter(Boolean);
+const splitList = text => text.normalize('NFKC').trim().replace(/\.$/, '')
+  .split(/\s*[,;]\s*(?:and\s+|or\s+|&\s+|\+\s+)?|\s+(?:and|&|\+)\s+/i).map(normalize).filter(Boolean);
+
+// Letter lists such as "A, D, E, K" name a set of letters, so "A D E K" and "ADEK" name it too.
+// A plain run of letters counts only when typed as a reply, never as a key.
+function letterKey(text, run = false) {
+  const clean = text.normalize('NFKC').trim().replace(/\.$/, '').trim();
+  const parts = clean.replace(/\s*(?:,|&|\+|\band\b)\s*/gi, ' ').trim().split(/\s+/);
+  if (parts.length >= 2 && parts.every(part => /^[a-z]$/i.test(part))) {
+    return parts.join('').toLowerCase().split('').sort().join('');
+  }
+  if (run && /^[a-z]{2,6}$/i.test(clean)) return clean.toLowerCase().split('').sort().join('');
+  return null;
+}
+
+function sameLetters(question, input) {
+  const reply = letterKey(input, true);
+  return Boolean(reply) && question.freeResponse.acceptedAnswers.some(answer => letterKey(answer) === reply);
+}
 
 // A noun shared by every item of a list answer: "sinuses" in "Frontal, ethmoidal, and maxillary sinuses".
 function sharedNoun(items) {
@@ -191,11 +233,29 @@ function sameList(question, input) {
   });
 }
 
+// A list in the wrong sequence, or with its items paired wrongly ("high HDL and low LDL" for
+// "high LDL and low HDL"), contradicts the key even though it repeats the same words.
+function contradictsList(question, input) {
+  const reply = splitList(input);
+  if (reply.length < 2) return false;
+  const ordered = ORDERED_PROMPT.test(question.freeResponse.prompt);
+  return question.freeResponse.acceptedAnswers.some(answer => {
+    const expected = splitList(answer);
+    if (expected.length !== reply.length) return false;
+    const sameItems = [...reply].sort().join('|') === [...expected].sort().join('|');
+    if (sameItems) return ordered && reply.some((item, i) => item !== expected[i]);
+    const paired = [reply, expected].every(items => items.every(item => item.includes(' ')));
+    const words = items => items.flatMap(item => item.split(' ')).sort().join(' ');
+    return paired && words(reply) === words(expected);
+  });
+}
+
 export function gradeWritten(question, input) {
   const reply = normalize(input);
   if (!reply) return 'review';
   const expected = question.freeResponse.acceptedAnswers.flatMap(answerForms);
-  if (expected.includes(reply) || sameList(question, input)) return 'correct';
+  if (expected.includes(reply) || sameList(question, input) || sameLetters(question, input)) return 'correct';
+  if (contradictsList(question, input)) return 'incorrect';
   const mcAnswer = question.multipleChoice.correctText;
   if (answerForms(mcAnswer).some(answer => expected.includes(answer))) {
     const alternatives = question.multipleChoice.choices.filter(choice => choice.id !== question.multipleChoice.correctChoiceId);
